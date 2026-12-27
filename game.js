@@ -425,7 +425,7 @@ function hearts(x, y, h) {
 // on top, your counter below, add-ins in pop-up drawers. Drag items, or
 // tap one to pick it up and tap where it goes.
 // =====================================================================
-const VW = 400, WH = 600;
+const VW = 400, WH = 600, VY0 = 36;
 const groupXs = () => ({ 1: [248], 2: [222, 280], 3: [210, 252, 294] }[groupCount()]);
 const wandXs = () => wandCount() === 2 ? [352, 384] : [366];
 const pitcherCount = () => Math.max(wandCount(), tier('pitcher') >= 2 ? 2 : 1);
@@ -447,8 +447,8 @@ const drawerOf = it => { const k = it.split(':')[0]; return k === 'milk' ? 'milk
 let drawer = null;
 function drawerCells(dk) {
   const d = DRAWERS.find(x => x.k === dk), items = d.items(), n = items.length, cols = n <= 3 ? n : n <= 6 ? 3 : 5, rows = Math.ceil(n / cols);
-  const cw = 380 / cols, ch = Math.min(124, 236 / rows);
-  return items.map((it, i) => ({ it, x: 10 + cw * (i % cols) + cw / 2, y: 58 + ch * Math.floor(i / cols) + ch * 0.66, cw, ch }));
+  const cw = 380 / cols, ch = Math.min(124, 200 / rows);
+  return items.map((it, i) => ({ it, x: 10 + cw * (i % cols) + cw / 2, y: 94 + ch * Math.floor(i / cols) + ch * 0.66, cw, ch }));
 }
 const SHORTLBL = { cocoa: ['Cocoa', 'powder'], cinnamon: ['Cinnamon'], nutmeg: ['Nutmeg'], drizzle: ['Caramel', 'drizzle'], shavings: ['Choc', 'shavings'],
   vanilla: ['Vanilla'], caramel: ['Caramel'], hazelnut: ['Hazelnut'], lavender: ['Lavender'], brownsugar: ['Brown', 'sugar'], pumpkin: ['Pumpkin', 'spice'],
@@ -612,12 +612,12 @@ const cam = { y: 0, target: 0, h: WH };
 function camMax() { return 0; }
 function setCam() {}
 function camShow() {}
-function tickCam() { if (!tickCam.set) { const svg = $('room'); if (svg) { svg.setAttribute('viewBox', `0 0 ${VW} ${WH}`); tickCam.set = true; } } }
+function tickCam() { if (!tickCam.set) { const svg = $('room'); if (svg) { svg.setAttribute('viewBox', `0 ${VY0} ${VW} ${WH - VY0}`); tickCam.set = true; } } }
 
 // ---------------- Dynamic scene ----------------
 function renderScene() {
   $('scene').innerHTML = `<svg id="gstrip" viewBox="0 0 400 118" preserveAspectRatio="xMidYMid meet"></svg>
-    <div id="sceneWrap"><svg id="room" viewBox="0 0 ${VW} ${WH}" preserveAspectRatio="xMidYMid meet"><g id="bg">${bgSVG()}</g><g id="dyn"></g><g id="dragL" pointer-events="none"></g></svg></div>`;
+    <div id="sceneWrap"><svg id="room" viewBox="0 ${VY0} ${VW} ${WH - VY0}" preserveAspectRatio="xMidYMid meet"><g id="bg">${bgSVG()}</g><g id="dyn"></g><g id="dragL" pointer-events="none"></g></svg></div>`;
   const svg = $('room');
   svg.addEventListener('pointerdown', onDown);
   svg.addEventListener('pointermove', onMove);
@@ -688,8 +688,8 @@ function liveScene() {
   // an open drawer: big items to drag onto a cup (or tap, then tap a cup)
   if (drawer) {
     const d = DRAWERS.find(x => x.k === drawer), title = { milk: 'Milk: drag a carton onto the pitcher', syr: 'Syrups & sauces: drag onto a cup', top: 'Toppings: drag onto a cup', extra: 'Extras: drag onto a cup' }[drawer];
-    s += `<g data-it="drawerbg"><rect x="4" y="6" width="392" height="292" rx="16" fill="#2a170d" fill-opacity=".97" stroke="#c9a27a" stroke-width="2.5"/><text x="20" y="36" font-size="15" font-weight="800" fill="#fff6e6">${title}</text></g>
-      <g data-it="drawerclose"><rect x="340" y="8" width="54" height="44" fill="transparent"/><circle cx="370" cy="30" r="16" fill="#5a3a28" stroke="#c9a27a" stroke-width="2"/><path d="M363 23 l14 14 M377 23 l-14 14" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g>`;
+    s += `<g data-it="drawerbg"><rect x="4" y="40" width="392" height="258" rx="16" fill="#2a170d" fill-opacity=".97" stroke="#c9a27a" stroke-width="2.5"/><text x="18" y="72" font-size="15" font-weight="800" fill="#fff6e6">${title}</text></g>
+      <g data-it="drawerclose"><rect x="336" y="42" width="58" height="48" fill="transparent"/><circle cx="370" cy="66" r="17" fill="#5a3a28" stroke="#c9a27a" stroke-width="2"/><path d="M363 59 l14 14 M377 59 l-14 14" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g>`;
     for (const c of drawerCells(drawer)) {
       const on = (picked && picked.it === c.it) || (h0 && h0.from === c.it);
       s += `<g data-it="${c.it}"><rect x="${c.x - c.cw / 2 + 3}" y="${c.y - c.ch * 0.66 + 2}" width="${c.cw - 6}" height="${c.ch - 4}" rx="10" fill="${on ? 'rgba(242,182,50,.22)' : 'rgba(255,255,255,.05)'}" stroke="${on ? '#f2b632' : 'rgba(255,255,255,.12)'}" stroke-width="2"/>${trayArt(c.it, c.x, c.y, Math.min(1.4, c.ch / 92))}${itemLabel(trayLabel(c.it), c.x, c.y + 16)}</g>`;
@@ -702,7 +702,7 @@ function liveScene() {
   // hint glow and path
   const h = curHint;
   if (h && h.from && !holding && h.show) {
-    const a = keyPos(h.from), b = h.to && !h.to.startsWith('guest:') ? keyPos(h.to) : h.to && a ? [a[0], 4] : null;
+    const a = keyPos(h.from), b = h.to && !h.to.startsWith('guest:') ? keyPos(h.to) : h.to && a ? [a[0], VY0 + 4] : null;
     if (a) s += `<circle class="hintglow" cx="${a[0]}" cy="${a[1]}" r="${h.fromR || 32}"/>`;
     if (a && b) { const mx = (a[0] + b[0]) / 2 + (Math.abs(a[1] - b[1]) < 40 ? 0 : 30), my = Math.min(a[1], b[1]) - 50; s += `<path class="hintpath" d="M${a[0]} ${a[1]} Q${mx} ${my} ${b[0]} ${b[1]}"/>${h.to.startsWith('guest:') ? '' : `<circle class="hintdot" cx="${b[0]}" cy="${b[1]}" r="20"/>`}`;
       const p = (G.t * 0.7) % 1, q = 1 - p, px = q * q * a[0] + 2 * q * p * mx + p * p * b[0], py = q * q * a[1] + 2 * q * p * my + p * p * b[1];
