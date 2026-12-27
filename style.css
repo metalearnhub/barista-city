@@ -214,3 +214,9 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 #dyn .hintglow,#dyn .hintpath,#dyn .hintdot,#dyn .target,#dyn .pickring,#dyn .spark,#dyn .stream,#dyn .steamPuff,#dyn text,#gstrip text{pointer-events:none}
 .ilbl{font:800 12.5px var(--font);fill:#fff6e6;paint-order:stroke;stroke:#2a170d;stroke-width:3px;stroke-linejoin:round}
 .ilbls{font-size:11px}
+@media (orientation:landscape) and (max-height:640px){
+  #app{max-width:none}
+  #scene{flex-direction:row}
+  #gstrip{width:40%;max-height:none;align-self:flex-start}
+  #sceneWrap{flex:1 1 auto;min-width:0}
+}
