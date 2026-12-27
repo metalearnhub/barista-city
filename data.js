@@ -112,49 +112,54 @@ const LATTE_ART = {
 // Equipment. Each line has tiers; tier 0 is what you start with.
 const GEAR = [
   { id: 'machine', group: 'Espresso', name: 'Espresso machine', tiers: [
-    { name: 'Single-group machine', cost: 0, text: '6 s pre-infusion, steady steam.' },
-    { name: 'Two-group commercial machine', cost: 260, text: 'Faster pre-infusion, 30% stronger steam, +3% shot quality.' },
-    { name: 'Spring lever machine', cost: 720, text: 'Pull the lever yourself. Thick crema: +6% shot quality, strong steam.' },
-    { name: 'Multi-boiler pro machine', cost: 1500, text: 'Rock-steady temperature: +9% shot quality, fastest steam.' }
+    { name: 'Single-group machine', cost: 0, text: 'One group: one shot at a time. One steam wand.' },
+    { name: 'Two-group commercial machine', cost: 260, text: 'Two groups and two steam wands: two shots and two milks at once. +3% shot quality.' },
+    { name: 'Spring lever machine', cost: 720, text: 'Two groups with lever pulls. Thick crema: +6% shot quality, faster shots.' },
+    { name: 'Multi-boiler pro machine', cost: 1500, text: 'Three groups, the fastest shots and steam, +9% shot quality.' }
   ]},
   { id: 'grinder', group: 'Espresso', name: 'Grinder', tiers: [
-    { name: 'Conical burr grinder', cost: 0, text: 'About 2 g per second. Coasts a little after you let go.' },
-    { name: 'Large flat burr grinder', cost: 220, text: 'Faster and more consistent grounds.' },
-    { name: 'Grind-by-weight grinder', cost: 640, text: 'Doses exactly 18.0 g with one tap.' }
+    { name: 'Conical burr grinder', cost: 0, text: 'Grinds and tamps in about 3 seconds. Dose can be a little off 18 g.' },
+    { name: 'Large flat burr grinder', cost: 220, text: 'Faster (about 2 seconds) and closer to 18 g.' },
+    { name: 'Grind-by-weight grinder', cost: 640, text: 'Exactly 18.0 g in under 2 seconds.' }
   ]},
   { id: 'dist', group: 'Espresso', name: 'Distribution tool', tiers: [
-    { name: 'Finger leveling', cost: 0, text: 'Swirl a finger over the bed to level it.' },
-    { name: 'WDT needle tool', cost: 90, text: 'Breaks clumps twice as fast.' },
-    { name: 'Palm distributor', cost: 240, text: 'One spin and the bed is perfectly level.' }
+    { name: 'Finger leveling', cost: 0, text: 'The bed is leveled by hand. Sometimes a shot channels.' },
+    { name: 'WDT needle tool', cost: 90, text: 'Breaks up clumps. Fewer channeled shots.' },
+    { name: 'Palm distributor', cost: 240, text: 'A perfectly level bed. No channeling.' }
   ]},
   { id: 'tamper', group: 'Espresso', name: 'Tamper', tiers: [
-    { name: 'Basic tamper', cost: 0, text: 'Press and hold, release in the 13–17 kg zone.' },
-    { name: 'Calibrated click tamper', cost: 130, text: 'Clicks at exactly 15 kg on a tap.' }
+    { name: 'Basic tamper', cost: 0, text: 'Tamps somewhere between 12 and 18 kg.' },
+    { name: 'Calibrated click tamper', cost: 130, text: 'Always exactly 15 kg.' }
   ]},
   { id: 'portafilter', group: 'Espresso', name: 'Portafilter', tiers: [
     { name: 'Spouted portafilter', cost: 0, text: 'The classic double spout.' },
     { name: 'Bottomless portafilter + puck screen', cost: 300, text: 'Shows channeling early and evens the water: +3% shot quality.' }
   ]},
   { id: 'scale', group: 'Espresso', name: 'Scale', tiers: [
-    { name: 'Drip-tray scale', cost: 0, text: 'Whole grams only.' },
-    { name: 'Barista scale with timer', cost: 100, text: 'Tenths of a gram and the target band on screen.' },
+    { name: 'Drip-tray scale', cost: 0, text: 'Shots land within about 2 g of target.' },
+    { name: 'Barista scale with timer', cost: 100, text: 'Shots land within about 1 g of target.' },
     { name: 'Smart scale with auto-stop', cost: 420, text: 'Stops the pump right at the target yield.' }
   ]},
   { id: 'pitcher', group: 'Milk', name: 'Milk pitcher', tiers: [
-    { name: 'Steel pitcher 350 ml', cost: 0, text: 'A standard pitcher. Wide spout.' },
-    { name: 'Latte art pitcher', cost: 160, text: 'Sharp spout for finer lines: +8% art score.' },
-    { name: 'Competition pitcher 600 ml', cost: 420, text: 'Precise pour, big capacity: +15% art score.' }
+    { name: 'Steel pitcher 350 ml', cost: 0, text: 'Wide spout. Simple latte art.' },
+    { name: 'Latte art pitcher', cost: 160, text: 'Sharp spout for finer lines: better latte art.' },
+    { name: 'Competition pitcher 600 ml', cost: 420, text: 'The best latte art, and a second pitcher so you can steam two milks at once.' }
   ]},
   { id: 'thermo', group: 'Milk', name: 'Thermometer', tiers: [
-    { name: 'Hand on the pitcher', cost: 0, text: 'You feel the heat: cold, warm, hot, too hot.' },
-    { name: 'Clip-on thermometer', cost: 70, text: 'Exact milk temperature in °C.' },
-    { name: 'Auto-stop steam wand', cost: 520, text: 'Steam stops itself at the target temperature.' }
+    { name: 'Hand on the pitcher', cost: 0, text: 'Milk temperature can be a few degrees off.' },
+    { name: 'Clip-on thermometer', cost: 70, text: 'Milk temperature within 2 °C. Milk stays fresh a little longer.' },
+    { name: 'Auto-stop steam wand', cost: 520, text: 'Perfect temperature every time. Steamed milk stays fresh twice as long.' }
   ]},
-  { id: 'counter', group: 'Café', name: 'Counter space', tiers: [
-    { name: '3 spots at the counter', cost: 0, text: 'Up to 3 guests waiting.' },
-    { name: '4 spots', cost: 150, text: 'One more guest can wait.' },
-    { name: '5 spots', cost: 420, text: 'Busy café energy.' },
-    { name: '6 spots', cost: 950, text: 'A full house.' }
+  { id: 'counter', group: 'Café', name: 'Tables', tiers: [
+    { name: '3 tables', cost: 0, text: 'Seats for 3 guests at a time.' },
+    { name: '4 tables', cost: 150, text: 'One more table on the floor.' },
+    { name: '5 tables', cost: 420, text: 'Busy café energy.' },
+    { name: '6 tables', cost: 950, text: 'A full house.' }
+  ]},
+  { id: 'shoes', group: 'Café', name: 'Barista shoes', tiers: [
+    { name: 'Work clogs', cost: 0, text: 'Comfortable, not fast.' },
+    { name: 'Running sneakers', cost: 140, text: 'Walk 20% faster.' },
+    { name: 'Roller skates', cost: 480, text: 'Glide 45% faster across the café.' }
   ]},
   { id: 'decor', group: 'Café', name: 'Cozy decor', tiers: [
     { name: 'Bare walls', cost: 0, text: '' },

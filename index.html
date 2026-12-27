@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Barista City</title>
-<meta name="claude:search" content="Barista City is a mobile café game where you play the barista: take orders from guests, grind and tamp, pull espresso shots, steam milk and pour latte art before the guests run out of patience. It teaches real coffee recipes and ratios, with equipment upgrades, quests, levels, rush hours, café music and coffee machine sounds. A time-management cooking sim like a restaurant tycoon game, themed entirely around coffee.">
+<meta name="claude:search" content="Barista City is a mobile café game where you run a busy café: seat guests, take orders, and let your barista grind, pull espresso, steam milk and pour latte art while you serve, collect tips and chain combos before guests run out of patience. It teaches real coffee recipes and ratios, with equipment upgrades, quests, levels, rush hours, café music and coffee machine sounds. A time-management cooking sim like a restaurant tycoon game, themed entirely around coffee.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <div id="app">
@@ -24,26 +24,12 @@
     </button>
   </header>
 
-  <section id="scene" aria-label="Café counter"></section>
-
-  <section id="tickets" aria-label="Orders"></section>
-
-  <section id="work">
-    <div id="drinkBar">
-      <div id="cupMini"></div>
-      <div id="orderLine"><b id="orderName">No order selected</b><span id="orderMods">Tap a guest or ticket to start</span></div>
-      <button id="trashBtn" class="icon-btn" aria-label="Start this drink over">
-        <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>
-      </button>
-      <button id="bellBtn" aria-label="Ring the bell and serve">
-        <svg viewBox="0 0 48 40"><path d="M6 32h36"/><path d="M10 30a14 14 0 0128 0z"/><circle cx="24" cy="13" r="3"/></svg>
-        <span>Serve</span>
-      </button>
-    </div>
-    <div id="hint" role="status"><span id="hintIco"><svg viewBox="0 0 24 24"><path d="M12 3v14M6 11l6 6 6-6"/></svg></span><span id="hintText"></span><button id="whyBtn" aria-label="Why this step">Why?</button></div>
-    <div id="coach"></div>
-    <div id="panel"></div>
-    <nav id="rail" aria-label="Stations"></nav>
+  <section id="scene" aria-label="Your café"></section>
+  <section id="tray">
+    <div id="hint" role="status"><span id="hintIco"><svg viewBox="0 0 24 24"><path d="M12 3v14M6 11l6 6 6-6"/></svg></span><span id="hintText"></span></div>
+    <div id="rail"></div>
+    <div id="recipe"></div>
+    <div id="choiceBox" hidden></div>
   </section>
 </div>
 
@@ -55,7 +41,7 @@
     <button data-go="recipes">Recipe book</button>
     <button data-go="shop">Equipment &amp; upgrades</button>
     <button data-go="quests">Quests</button>
-    <button data-go="settings">Settings</button>
+    <button data-go="settings">Settings &amp; tutorial</button>
   </aside>
 </div>
 
@@ -68,8 +54,8 @@
 
 <div id="toast" aria-live="polite"></div>
 
-<script src="data.js?v=7"></script>
-<script src="audio.js?v=7"></script>
-<script src="game.js?v=7"></script>
+<script src="data.js?v=9"></script>
+<script src="audio.js?v=9"></script>
+<script src="game.js?v=9"></script>
 </body>
 </html>
