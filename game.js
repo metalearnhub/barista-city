@@ -443,7 +443,7 @@ const restX = i => [344, 380][i];
 // ---------------- World ----------------
 const W = { pfs: [], cups: [], pits: [], sel: null, nid: 1, tamping: null };
 function resetWorld() {
-  stopAllJobs();
+  stopAllJobs(); if (typeof closeMachine === 'function' && machOpen) closeMachine();
   W.pfs = groupXs().map((x, i) => ({ id: 'p' + i, loc: { k: 'group', i }, st: 'empty', job: null, prep: null }));
   W.cups = []; W.sel = null;
   W.pits = Array.from({ length: pitcherCount() }, (_, i) => ({ id: 'm' + i, loc: { k: 'rest', i }, milk: null, job: null }));
@@ -624,6 +624,11 @@ function liveScene() {
   const tp = pfAt({ k: 'tamp' }), tj = tp && tp.job && tp.job.k === 'tamp' ? clamp(tp.job.t / tp.job.dur, 0, 1) : 0;
   const ty = tp ? TAMP[1] - 36 + (tj ? Math.sin(tj * Math.PI) * 14 : 0) : TAMP[1] - 30;
   s += `<g data-it="tamper"><rect x="${TAMP[0] - 16}" y="${ty - 22}" width="32" height="52" fill="transparent"/><rect x="${TAMP[0] - 6}" y="${ty - 20}" width="12" height="20" rx="6" fill="#7a4a24"/><rect x="${TAMP[0] - 12}" y="${ty}" width="24" height="7" rx="2" fill="#b8bec4" stroke="#555"/></g>`;
+  // the machine itself: tap to open the bar view
+  const readyN = W.cups.filter(c => { const o = orderOf(c); return o && missingParts(o.spec, c.drink).length === 0 && pumpsOk(o.spec, c.drink) && topsOk(o.spec, c.drink); }).length + W.pits.filter(p => p.milk && p.milk.steamed && !p.job).length;
+  const busyN = allJobs().length;
+  s += `<g data-it="machine"><rect x="140" y="160" width="186" height="44" fill="transparent"/><rect x="196" y="190" width="108" height="15" rx="7" fill="rgba(0,0,0,.35)"/><text x="250" y="201" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">TAP FOR BAR VIEW</text></g>`;
+  if (readyN || busyN) s += `<g data-it="machine" class="${readyN ? 'badgePulse' : ''}"><circle cx="320" cy="164" r="12" fill="${readyN ? '#f2b632' : '#2aa392'}" stroke="#fff" stroke-width="2"/><text x="320" y="168.5" text-anchor="middle" font-size="12" font-weight="800" fill="${readyN ? '#3a2116' : '#fff'}">${readyN || busyN}</text></g>`;
   // brew buttons
   groupXs().forEach((x, i) => {
     const p = pfAt({ k: 'group', i }), busy = p && p.job && p.job.k === 'brew';
@@ -640,6 +645,10 @@ function liveScene() {
     if (o && c.loc.k === 'slot') s += `<rect x="${x - 26}" y="${y + 4}" width="52" height="13" rx="6" fill="${o.look.shirt}"/><text x="${x}" y="${y + 13.5}" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">${o.name}</text>`;
     if (o && c.loc.k === 'slot' && missingParts(o.spec, c.drink).length === 0 && pumpsOk(o.spec, c.drink) && topsOk(o.spec, c.drink)) s += `<g class="spark"><path d="M${x + 20} ${y - 44} l2 -5 l2 5 l5 2 l-5 2 l-2 5 l-2 -5 l-5 -2z" fill="#fff"/></g>`;
     if (c.job) s += ring(x + w / 2 + 4, y - w, clamp(c.job.t / c.job.dur, 0, 1), '#2aa392', 6);
+    const num = W.cups.indexOf(c) + 1;
+    s += `<circle cx="${x - w / 2 - 2}" cy="${y - w - 2}" r="8" fill="#3a2116" stroke="#fff" stroke-width="1.5"/><text x="${x - w / 2 - 2}" y="${y - w + 1.8}" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">${num}</text>`;
+    const cl = cremaLeft(c);
+    if (cl != null) s += `<g class="${cl < 8 ? 'badgePulse' : ''}">${ring(x + w / 2 + 4, y - w + (c.job ? 18 : 0), clamp(cl / 28, 0, 1), cl < 8 ? '#e2564a' : '#c98a4b', 6)}<text x="${x + w / 2 + 4}" y="${y - w + (c.job ? 18 : 0) + 3}" text-anchor="middle" font-size="7.5" font-weight="800" fill="#3a2116">${Math.ceil(cl)}</text></g>`;
     if (c.job && c.job.k === 'water') s += `<path class="stream" d="M154 268 V${y - 22}" stroke="#9cc6d8" stroke-width="2.6" stroke-dasharray="6 3"/>`;
     s += '</g>';
   }
@@ -708,7 +717,7 @@ function keyPos(key) {
 // ---------------- Pointer: tap and drag ----------------
 let drag = null;
 function svgPoint(e) { const svg = $('room'), m = svg.getScreenCTM(); if (!m) return [0, 0]; const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()); return [p.x, p.y]; }
-const DRAGGABLE = /^(pf|cup|pit|stack|milk|syr|top|ice|icecream|whip)/;
+const DRAGGABLE = /^(pf|cup|pit|stack|milk|syr|top|ice|icecream|whip):?/;
 function onDown(e) {
   SFX.init(); startAudio();
   if (drag) return;
@@ -868,6 +877,7 @@ function tapIt(it) {
   }
   if (k === 'milk') { const p = W.pits.find(p => !p.milk && !p.job); if (p) dropOn(it, 'pit:' + p.id); else toast('Every pitcher has milk in it. Pour or empty one first.'); return; }
   if (k === 'knock') toast('Drag a used portafilter here to knock out the puck');
+  if (k === 'machine') openMachine();
 }
 let recipeUntil = 0;
 function showRecipe(g) {
@@ -1254,13 +1264,99 @@ function tick(dt) {
   if (W.tamping) {}
   tickJobs(dt);
   if (++frameN % 2 === 0) liveScene();
-  if (frameN % 6 === 0) { applyHint(); liveClock(); }
+  if (frameN % 6 === 0) { applyHint(); liveClock(); if (machOpen) renderMachine(); }
 }
 function liveClock() {
   if (G.running && !G.practice && !G.tutorial) {
     const mins = Math.min(1, G.t / G.dur) * 240, h = 7 + Math.floor(mins / 60), m = Math.floor(mins % 60);
     $('clock').textContent = G.t >= G.dur ? 'Closing' : `${h}:${String(m).padStart(2, '0')}`; $('rushTag').hidden = !isRush();
   } else { $('clock').textContent = G.tutorial ? 'Tutorial' : G.practice ? 'Practice' : 'Closed'; $('rushTag').hidden = true; }
+}
+
+// ---------------- Bar view: everything in progress, with numbers and countdowns ----------------
+function cremaLeft(c) {
+  const d = c.drink, o = orderOf(c);
+  if (!d.shot || d.shotAt == null) return null;
+  const needsMore = o ? (o.spec.milk && !d.milk) || (o.spec.water && !d.water) : false;
+  if (!needsMore) return null;
+  return 28 - (G.t - d.shotAt);
+}
+let machOpen = false, machKey = '';
+function openMachine() { machOpen = true; machKey = ''; SFX.play('click'); renderMachine(); $('machineBox').hidden = false; }
+function closeMachine() { machOpen = false; $('machineBox').hidden = true; }
+function doHint(h) {
+  if (!h || h.wait || !h.from) return false;
+  if (h.to) { if (!dropTargets(h.from).some(t => t.key === h.to)) return false; dropOn(h.from, h.to); }
+  else tapIt(h.from);
+  return true;
+}
+function cupSummary(c) {
+  const d = c.drink, p = [];
+  if (d.ice) p.push('ice'); if (d.iceCream) p.push('gelato');
+  for (const [k, n] of Object.entries(d.pumps)) p.push(`${SYRUPS[k].name.toLowerCase()} ×${n}`);
+  if (d.water && d.waterBeforeShot) p.push(`${d.water} ml water`);
+  if (d.shot) p.push(`shot ${d.shot.yield.toFixed(0)} g`);
+  if (d.water && !d.waterBeforeShot) p.push(`${d.water} ml water`);
+  if (d.milk) p.push(`${MILKS[d.milk.type].name.toLowerCase()}${d.milk.cold ? ' (cold)' : ` ${Math.round(d.milk.temp)} °C`}`);
+  if (d.art) p.push(LATTE_ART[d.art.pattern].name.toLowerCase());
+  if (d.whip) p.push('whip'); for (const k of d.toppings) p.push(TOPPINGS[k].name.toLowerCase());
+  return p.join(' · ') || 'empty';
+}
+function cd(secs) { return `<span class="cd${secs < 8 ? ' warn' : ''}" data-end="${(G.t + secs).toFixed(2)}">${Math.max(0, Math.ceil(secs))}s</span>`; }
+function renderMachine() {
+  const box = $('machineBox'); if (!box) return;
+  const os = G.guests.filter(g => g.state === 'waiting');
+  const key = JSON.stringify([os.map(g => [g.id, cupFor(g) && cupFor(g).id]), W.cups.map(c => [c.id, c.forId, cupSummary(c), !!c.job, c.loc.k]), W.pits.map(p => [p.id, p.milk && [p.milk.type, p.milk.steamed], !!p.job, p.loc.k]), W.pfs.map(p => [p.id, p.st, !!p.job, p.loc.k]), mode()]);
+  if (key === machKey) { liveMachine(); return; }
+  machKey = key;
+  const h = nextHint();
+  const steamed = W.pits.filter(p => p.milk && !p.job);
+  let s = `<div class="mhead"><b>Bar view</b><span class="note">Everything in progress</span><button class="icon-btn" id="mClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
+  s += h && !h.wait && h.from ? `<button class="big" data-act="next">Do the next step: ${h.text.replace(/^Drag /, 'move ').replace(/^Tap /, 'tap ').slice(0, 70)}</button>` : `<p class="note">${h ? h.text : 'Nothing to do yet.'}</p>`;
+  s += `<h4>Orders</h4>`;
+  s += os.length ? os.map((g, i) => { const c = cupFor(g), miss = c ? missingParts(g.spec, c.drink) : null, f = clamp(g.patience / g.maxP, 0, 1), p = planFor(g);
+    return `<div class="mrow"><span class="num" style="background:${g.look.shirt}">${g.name[0]}</span><div class="mtxt"><b>${g.name}: ${g.spec.name}</b><small>${c ? `Cup ${W.cups.indexOf(c) + 1}${miss.length ? ' · needs ' + miss.join(', ') : ' · ready to serve'}` : 'No cup yet'}</small>
+      <span class="pat"><i style="width:${(f * 100).toFixed(0)}%;background:${f > 0.5 ? '#2aa392' : f > 0.25 ? '#f2b632' : '#e2564a'}" data-pat="${g.id}"></i></span></div>
+      ${!p.wait && p.from ? `<button class="mbtn" data-act="nextg:${g.id}">Next step</button>` : `<span class="note sm">${p.text.replace('…', '')}</span>`}</div>`; }).join('') : '<p class="note">No guests waiting.</p>';
+  s += `<h4>Cups</h4>`;
+  s += W.cups.length ? W.cups.map((c, i) => { const o = orderOf(c), cl = cremaLeft(c), j = c.job, brew = W.pfs.find(p => p.job && p.job.k === 'brew' && p.job.cup === c.id);
+    return `<div class="mrow"><span class="num">${i + 1}</span><div class="mtxt"><b>${CUPS[c.drink.cup].name}${o ? ' for ' + o.name : ''}</b><small>${cupSummary(c)}</small>
+      ${brew ? `<small>Shot pulling ${cd(brew.job.dur - brew.job.t)}</small>` : ''}${j ? `<small>Hot water ${cd(j.dur - j.t)}</small>` : ''}${cl != null ? `<small>Crema fades in ${cd(cl, cl < 8)}</small>` : ''}
+      <div class="chips">${os.map(g => `<button class="mchip${c.forId === g.id ? ' on' : ''}" data-act="assign:${c.id}:${g.id}">For ${g.name}</button>`).join('')}
+      ${steamed.filter(p => !c.drink.milk).map(p => `<button class="mchip" data-act="pour:${p.id}:${c.id}">Pour pitcher ${W.pits.indexOf(p) + 1}</button>`).join('')}
+      ${o && !brew && !j ? `<button class="mchip serve" data-act="serve:${c.id}:${o.id}">Serve to ${o.name}</button>` : ''}
+      ${!brew && !j ? `<button class="mchip bad" data-act="dcup:${c.id}">Discard</button>` : ''}</div></div></div>`; }).join('') : '<p class="note">No cups out yet.</p>';
+  s += `<h4>Milk</h4>`;
+  s += W.pits.map((p, i) => { const m = p.milk, win = [20, 26, 40][tier('thermo')];
+    return `<div class="mrow"><span class="num milk">${i + 1}</span><div class="mtxt"><b>Pitcher ${i + 1}${p.loc.k === 'wand' ? ' on the steam wand' : ''}</b>
+      <small>${!m ? 'Empty' : p.job && p.job.k === 'steam' ? `Steaming ${MILKS[m.type].name.toLowerCase()} ${cd(p.job.dur - p.job.t)}` : p.job ? 'Pouring' : m.steamed ? `Steamed ${MILKS[m.type].name.toLowerCase()}, ${FOAMS[m.foamKind || 'med'].name.toLowerCase()} · fresh for ${cd(win - (G.t - m.at), win - (G.t - m.at) < 8)}` : `Cold ${MILKS[m.type].name.toLowerCase()}, ready to steam`}</small></div>
+      ${m && !p.job ? `<button class="mchip bad" data-act="dpit:${p.id}">Discard</button>` : ''}</div>`; }).join('');
+  s += `<h4>Portafilters</h4>`;
+  s += W.pfs.map((p, i) => { const where = { group: `in group ${p.loc.i + 1}`, grinder: 'under the grinder', tamp: 'on the tamping mat' }[p.loc.k];
+    const st = p.job ? { grind: 'grinding', tamp: 'tamping', brew: 'pulling a shot' }[p.job.k] : { empty: 'clean and empty', dosed: 'dosed, needs tamping', tamped: 'tamped, ready to brew', used: 'used puck' }[p.st];
+    return `<div class="mrow"><span class="num pf">${i + 1}</span><div class="mtxt"><b>Portafilter ${i + 1} ${where}</b><small>${st}${p.job ? ' ' + cd(p.job.dur - p.job.t) : ''}</small></div>
+      ${!p.job && p.st !== 'empty' ? `<button class="mchip bad" data-act="dpf:${p.id}">${p.st === 'used' ? 'Knock out' : 'Discard'}</button>` : ''}</div>`; }).join('');
+  box.innerHTML = s;
+  $('mClose').onclick = closeMachine;
+  box.querySelectorAll('[data-act]').forEach(el => el.onclick = () => machineAct(el.dataset.act));
+}
+function liveMachine() {
+  const box = $('machineBox');
+  for (const g of G.guests) { const el = box.querySelector(`[data-pat="${g.id}"]`); if (el) el.style.width = (clamp(g.patience / g.maxP, 0, 1) * 100).toFixed(0) + '%'; }
+  box.querySelectorAll('[data-end]').forEach(el => { const left = +el.dataset.end - G.t; el.textContent = Math.max(0, Math.ceil(left)) + 's'; el.classList.toggle('warn', left < 8); });
+}
+function machineAct(a) {
+  const [k, x, y] = a.split(':');
+  SFX.play('tap');
+  if (k === 'next') { if (!doHint(nextHint())) toast('Nothing to do right now'); }
+  if (k === 'nextg') { const g = G.guests.find(g => g.id === +x); if (g && !doHint(planFor(g))) toast('Waiting on a machine'); }
+  if (k === 'assign') { const c = cupById(x), gid = +y; for (const o of W.cups) if (o !== c && o.forId === gid) o.forId = null; c.forId = c.forId === gid ? null : gid; }
+  if (k === 'pour') pourInto(pitById(x), cupById(y));
+  if (k === 'serve') { serveCup(cupById(x), G.guests.find(g => g.id === +y)); }
+  if (k === 'dcup') { const c = cupById(x); W.cups = W.cups.filter(o => o !== c); if (W.sel === c) W.sel = null; SFX.play('clank'); }
+  if (k === 'dpit') { const p = pitById(x); p.milk = null; SFX.play('pour'); }
+  if (k === 'dpf') dropOn('pf:' + x, 'knock');
+  machKey = ''; renderMachine(); liveScene();
 }
 
 // ---------------- Sheets ----------------
@@ -1411,5 +1507,5 @@ openHome();
 requestAnimationFrame(frame);
 
 // Test hooks (used by automated checks)
-window.__bc = { get S() { return S; }, G, W, evaluate, specFor, spawnGuest, startShift, startTutorial, startPractice, tick, addXp, nextHint, dropOn, tapIt, dropTargets, nearestTarget, keyPos, serveCup, planFor, endShift };
+window.__bc = { get S() { return S; }, G, W, evaluate, specFor, spawnGuest, startShift, startTutorial, startPractice, tick, addXp, nextHint, dropOn, tapIt, dropTargets, nearestTarget, keyPos, serveCup, planFor, endShift, openMachine, machineAct, doHint };
 }
