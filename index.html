@@ -5,9 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Barista City</title>
 <meta name="claude:search" content="Barista City is a mobile café game where you play the barista behind the counter with your own hands: drag the portafilter to the grinder, tamp, lock it in, pull espresso shots, steam milk and pour latte art for several guests at once before they run out of patience. It teaches real coffee recipes and ratios, with equipment upgrades, quests, levels, rush hours, café music and coffee machine sounds. A time-management cooking sim like a restaurant tycoon game, themed entirely around coffee.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a0f0a">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 <div id="app">
@@ -40,6 +45,7 @@
     <button data-go="shop">Equipment &amp; upgrades</button>
     <button data-go="quests">Quests</button>
     <button data-go="settings">Settings &amp; tutorial</button>
+    <button id="installBtn" hidden>Install the app</button>
   </aside>
 </div>
 
@@ -53,8 +59,16 @@
 <div id="machineBox" hidden></div>
 <div id="toast" aria-live="polite"></div>
 
-<script src="data.js?v=21"></script>
-<script src="audio.js?v=21"></script>
-<script src="game.js?v=21"></script>
+<script src="data.js?v=22"></script>
+<script src="audio.js?v=22"></script>
+<script src="game.js?v=22"></script>
+<script>
+// Installable app + offline play
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+let installEv = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; document.getElementById('installBtn').hidden = false; });
+document.getElementById('installBtn').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice; installEv = null; document.getElementById('installBtn').hidden = true; };
+window.addEventListener('appinstalled', () => { document.getElementById('installBtn').hidden = true; });
+</script>
 </body>
 </html>
