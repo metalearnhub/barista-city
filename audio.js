@@ -153,72 +153,104 @@ const SFX = (() => {
     return h;
   }
 
-  // ---- Café ambience: murmur of voices, cups and spoons ----
+  // ---- Café ambience: people talking softly, cups and spoons. No hiss. ----
+  const VOWELS = [[730, 1090], [270, 2290], [530, 1840], [570, 840], [440, 1020], [300, 870], [660, 1720], [490, 1350]];
+  let room = null;
+  function roomVerb() {
+    if (room) return room;
+    const len = Math.floor(ctx.sampleRate * 1.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    const conv = ctx.createConvolver(); conv.buffer = ir;
+    const wet = gain(0.35); conv.connect(wet); wet.connect(bus.amb);
+    room = conv; return room;
+  }
+  function talker(i) {
+    // one person at a nearby table: a voiced tone shaped by vowel formants, spoken in short phrases
+    const male = i % 2 === 0, base = male ? 105 + Math.random() * 30 : 185 + Math.random() * 45;
+    const o = osc('sawtooth', base), f1 = filt('bandpass', 500, 7), f2 = filt('bandpass', 1500, 9), g = gain(0), lp = filt('lowpass', 1500, 0.5);
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null, dist = 0.035 + Math.random() * 0.03;
+    const g2 = gain(0.6);
+    o.connect(f1); o.connect(f2); f2.connect(g2); f1.connect(g); g2.connect(g); g.connect(lp);
+    if (pan) { pan.pan.value = [-0.7, 0.6, -0.25, 0.35][i % 4]; lp.connect(pan); pan.connect(bus.amb); pan.connect(roomVerb()); }
+    else { lp.connect(bus.amb); lp.connect(roomVerb()); }
+    o.start(); ambNodes.push(o);
+    let nextAt = now() + 0.5 + Math.random() * 3;
+    ambTimers.push(setInterval(() => {
+      if (now() < nextAt) return;
+      let t = now() + 0.05; const syl = 3 + Math.floor(Math.random() * 8);
+      for (let k = 0; k < syl; k++) {
+        const d = 0.09 + Math.random() * 0.15, v = VOWELS[Math.floor(Math.random() * VOWELS.length)], p = base * (1 + (Math.random() - 0.4) * 0.18) * (1 - k / syl * 0.08);
+        o.frequency.setTargetAtTime(p, t, 0.03);
+        f1.frequency.setTargetAtTime(v[0] * (male ? 1 : 1.15), t, 0.02); f2.frequency.setTargetAtTime(v[1] * (male ? 1 : 1.15), t, 0.02);
+        g.gain.setTargetAtTime(dist * (0.7 + Math.random() * 0.5), t, 0.02); g.gain.setTargetAtTime(0, t + d * 0.8, 0.03);
+        t += d + (Math.random() < 0.18 ? 0.12 : 0.03);
+      }
+      nextAt = t + 0.6 + Math.random() * (Math.random() < 0.3 ? 6 : 2.5);
+    }, 120));
+  }
   function ambience(on) {
     ambOn = on; if (!ok()) return;
     ambTimers.forEach(clearInterval); ambTimers = [];
     ambNodes.forEach(n => { try { n.stop(); } catch (e) {} }); ambNodes = [];
     if (!on) return;
-    const t = now();
-    const room = noise(), lp = filt('lowpass', 420, 0.6), rg = gain(0.22);
-    room.connect(lp); lp.connect(rg); rg.connect(bus.amb); room.start(t); ambNodes.push(room);
-    for (let v = 0; v < 4; v++) {
-      const s = noise(), bp = filt('bandpass', 350 + v * 260, 4), bp2 = filt('bandpass', 900 + v * 400, 5), g = gain(0);
-      s.connect(bp); bp.connect(g); s.connect(bp2); bp2.connect(g); g.connect(bus.amb); s.start(t); ambNodes.push(s);
-      ambTimers.push(setInterval(() => { const tt = now(); const talk = Math.random() < 0.55;
-        g.gain.setTargetAtTime(talk ? 0.05 + Math.random() * 0.12 : 0.004, tt, 0.04 + Math.random() * 0.06);
-        bp.frequency.setTargetAtTime(300 + v * 240 + Math.random() * 220, tt, 0.05); }, 110 + v * 37));
-    }
+    for (let i = 0; i < 4; i++) talker(i);
+    const verb = roomVerb();
+    const out = gain(1); out.connect(bus.amb); out.connect(verb);
     ambTimers.push(setInterval(() => {
       const tt = now() + Math.random() * 2, r = Math.random();
-      if (r < 0.35) { for (let i = 0; i < 4 + Math.random() * 4; i++) clink(tt + i * 0.13, 3800 + Math.random() * 800, 0.025, bus.amb); }
-      else if (r < 0.7) { clink(tt, 1900 + Math.random() * 500, 0.06, bus.amb); tone(160, tt, 0.07, 0.07, bus.amb); }
-      else if (r < 0.85) burst(tt, 0.5, 0.05, 'highpass', 2500, 1, bus.amb);
-    }, 2600));
+      if (r < 0.4) { for (let i = 0, n = 3 + Math.random() * 4; i < n; i++) tone(3600 + Math.random() * 900, tt + i * (0.16 + Math.random() * 0.06), 0.18, 0.016, out); }
+      else if (r < 0.8) { clink(tt, 1900 + Math.random() * 600, 0.045, out); tone(170, tt, 0.06, 0.035, out); }
+      else { clink(tt, 2600 + Math.random() * 500, 0.03, out); clink(tt + 0.12, 2300 + Math.random() * 500, 0.025, out); }
+    }, 2400));
   }
 
-  // ---- Generative lo-fi café jazz ----
+  // ---- Café jazz: Rhodes chords, walking bass, soft ride, vibraphone. No noise. ----
   const PROG = [
-    [53, [0, 4, 7, 11]], [50, [0, 3, 7, 10]], [55, [0, 3, 7, 10]], [48, [0, 4, 7, 10]],
-    [58, [0, 4, 7, 11]], [57, [0, 3, 7, 10]], [55, [0, 3, 7, 10]], [48, [0, 4, 7, 10, 14]]
+    [51, 'm9'], [56, '13'], [49, 'maj9'], [46, '7b9'],
+    [51, 'm9'], [56, '13'], [49, 'maj9'], [49, 'maj9'],
+    [44, 'm9'], [49, '13'], [54, 'maj9'], [51, 'm9'],
+    [56, 'm9'], [49, '13'], [54, 'maj9'], [46, '7b9']
   ];
+  const VOICE = { m9: [3, 7, 10, 14], '13': [4, 10, 14, 21], maj9: [4, 7, 11, 14], '7b9': [4, 10, 13, 19] };
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
-  let mOut = null, nextT = 0, step = 0;
+  let mOut = null, nextT = 0, step = 0, trem = null;
   function keys(m, t, dur, vol) {
-    const f = mtof(m);
-    const o1 = osc('sine', f), o2 = osc('sine', f * 2.001), o3 = osc('triangle', f * 0.999), g = gain(0), g2 = gain(0.18);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o1.connect(g); o3.connect(g); o2.connect(g2); g2.connect(g); g.connect(mOut);
-    [o1, o2, o3].forEach(o => { o.start(t); o.stop(t + dur + 0.05); });
+    const f = mtof(m), o1 = osc('sine', f), o2 = osc('sine', f * 2), g = gain(0), g2 = gain(0.12);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(vol * 0.4, t + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o2.connect(g2); g2.connect(g); o1.connect(g); g.connect(trem);
+    o1.start(t); o2.start(t); o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
   }
+  function bass(m, t, d) { const o = osc('triangle', mtof(m)), o2 = osc('sine', mtof(m)), g = gain(0);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.12, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); o2.connect(g); g.connect(mOut); [o, o2].forEach(x => { x.start(t); x.stop(t + d + 0.05); }); }
+  function ride(t, v) { tone(5200, t, 0.35, 0.012 * v, mOut, 'triangle'); tone(7300, t, 0.22, 0.006 * v, mOut); tone(3100, t, 0.18, 0.004 * v, mOut); }
+  function vibes(m, t) { const f = mtof(m); tone(f, t, 1.4, 0.05, mOut); tone(f * 4, t, 0.25, 0.008, mOut); }
   function music(on) {
     musicOn = on; if (!ok()) return;
     clearInterval(musicTimer); musicTimer = null;
     if (!on) { if (mOut) { mOut.gain.setTargetAtTime(0, now(), 0.3); const o = mOut; setTimeout(() => o.disconnect(), 1500); mOut = null; } return; }
-    mOut = gain(0); const warm = filt('lowpass', 3200, 0.5);
-    mOut.connect(warm); warm.connect(bus.music); mOut.gain.setTargetAtTime(0.6, now(), 0.8);
-    nextT = now() + 0.1; step = 0;
-    const spb = 60 / 76, e8 = spb / 2;
+    mOut = gain(0); const warm = filt('lowpass', 4200, 0.4);
+    mOut.connect(warm); warm.connect(bus.music); mOut.gain.setTargetAtTime(0.75, now(), 1);
+    trem = gain(1); const lfo = osc('sine', 4.2), lg = gain(0.18); lfo.connect(lg); lg.connect(trem.gain); lfo.start(); trem.connect(mOut);
+    nextT = now() + 0.15; step = 0;
+    const spb = 60 / 72, e8 = spb / 2; let phrase = 0;
     musicTimer = setInterval(() => {
-      while (nextT < now() + 0.4) {
-        const bar = Math.floor(step / 8) % PROG.length, s = step % 8, [root, iv] = PROG[bar];
-        const swing = s % 2 ? e8 * 0.32 : 0, t = nextT + swing;
-        if (s === 0) iv.forEach((x, i) => keys(root + 12 + x, t + i * 0.012, spb * 3.6, 0.05));
-        if (s === 5 && Math.random() < 0.5) iv.slice(1).forEach(x => keys(root + 12 + x, t, spb * 1.5, 0.035));
-        if (s % 2 === 0) { const bn = [0, 7, iv[1] + 12, 5][s / 2] ?? 0; tone(mtof(root - 12 + bn), t, spb * 0.9, 0.22, mOut, 'triangle', 0.01); }
-        if (Math.random() < (s % 2 ? 0.22 : 0.38)) { const sc = [0, 2, 4, 7, 9, 12, 14]; const n = root + 24 + sc[Math.floor(Math.random() * sc.length)];
-          tone(mtof(n), t, 0.9, 0.035, mOut); tone(mtof(n) * 3, t, 0.3, 0.006, mOut); }
-        burst(t, 0.03, s % 2 ? 0.03 : 0.05, 'highpass', 7000, 1, mOut);
-        if (s === 2 || s === 6) burst(t, 0.22, 0.07, 'bandpass', 2400, 0.6, mOut, 1600);
-        if (s === 0 || s === 4) tone(60, t, 0.18, 0.12, mOut);
+      while (nextT < now() + 0.5) {
+        const bar = Math.floor(step / 8) % PROG.length, s = step % 8, [root, q] = PROG[bar], nxt = PROG[(bar + 1) % PROG.length][0];
+        const t = nextT + (s % 2 ? e8 * 0.33 : 0), beat = s >> 1;
+        if (s === 0) VOICE[q].forEach((x, i) => keys(root + 12 + x, t + i * 0.018, spb * 3.4, 0.045));
+        if (s === 5 && Math.random() < 0.45) VOICE[q].slice(0, 3).forEach(x => keys(root + 12 + x, t, spb * 1.2, 0.03));
+        if (s % 2 === 0) { const walk = [0, VOICE[q][0] === 3 ? 3 : 4, 7, nxt - root + (Math.random() < 0.5 ? -1 : 1)][beat]; bass(root - 12 + walk, t, spb * 0.95); }
+        if (s % 2 === 0 || s === 3 || s === 7) ride(t, s % 2 === 0 ? 1 : 0.6);
+        if (s === 0) tone(58, t, 0.2, 0.06, mOut);
+        if (step % 64 === 0) phrase = Math.random() < 0.7 ? 1 : 0;
+        if (phrase && Math.random() < (s % 2 ? 0.2 : 0.32)) { const sc = [0, 2, 3, 5, 7, 9, 10, 12, 14]; vibes(root + 24 + sc[Math.floor(Math.random() * sc.length)], t); }
         nextT += e8; step++;
       }
     }, 90);
   }
 
-  function pause() { if (ctx && ctx.state === 'running') ctx.suspend(); }
-  function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
   function setVol(k, v) { vols[k] = v; if (bus[k]) bus[k].gain.setTargetAtTime(v, now(), 0.05); }
   function mute(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.9, now(), 0.05); }
   function resumeLoops() { if (ambOn) ambience(true); if (musicOn) music(true); }
