@@ -1013,6 +1013,7 @@ function renderStation() {
   live = null; stopHoldsOnSwitch();
   $('coach').innerHTML = whyOpen ? coachText() : '';
   document.body.classList.toggle('artmode', station === 'art');
+  document.body.classList.toggle('compact', station === 'milk');
   hintEl = null; hintKey = '';
   const P = $('panel'), g = active(), d = g && g.drink;
   const fn = { cup: stCup, grind: stGrind, tamp: stTamp, brew: stBrew, milk: stMilk, extras: stExtras, art: stArt }[station];

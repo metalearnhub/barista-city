@@ -37,6 +37,7 @@ svg{display:block}
 
 /* scene */
 #scene{position:relative;height:clamp(180px,32vh,300px);flex:none;overflow:hidden;background:#5c3a28;transition:height .25s}
+body.compact #scene{height:clamp(140px,21vh,190px)}
 body.artmode #scene{height:clamp(110px,15vh,150px)}
 #scene svg.room{position:absolute;inset:0;width:100%;height:100%}
 .guest{cursor:pointer;transition:transform .9s cubic-bezier(.3,.7,.3,1)}
@@ -235,7 +236,8 @@ canvas.glow,svg.glow{border-radius:50%}
 .cupbtn svg{width:46px;height:46px}
 .cupbtn b{font-size:13.5px;line-height:1.15}
 .cupbtn span{font-size:13px;color:var(--muted)}
-.big{min-height:52px}
+.big{min-height:50px}
+.ctl{gap:8px}
 /* compact tickets */
 #tickets{min-height:58px;padding:6px 10px}
 .ticket{width:136px;padding:4px 8px 7px}
