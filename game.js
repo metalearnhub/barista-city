@@ -550,7 +550,7 @@ function bgSVG() {
   s += `<rect y="348" width="${VW}" height="${VH - 348}" fill="url(#wood)"/><rect y="348" width="${VW}" height="5" fill="#b47c52"/>
     <rect y="434" width="${VW}" height="110" fill="rgba(0,0,0,.12)"/><rect y="560" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/><rect y="624" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/>`;
   // cup stacks
-  CUP_ORDER.forEach((k, i) => { const x = stackX(i), lock = !DRINKS.some(d => d.cup === k && d.lvl <= S.lvl);
+  CUP_ORDER.forEach((k, i) => { const x = stackX(i), lock = false;
     const d = newDrink(); d.cup = k;
     s += `<g data-it="stack:${k}" opacity="${lock ? 0.35 : 1}"><rect x="${x - 30}" y="356" width="60" height="74" fill="transparent"/>${drawCup(d, x, 404, 40)}${drawCup(d, x, 398, 40)}${drawCup(d, x, 392, 40)}
       <text class="lbl" x="${x}" y="418" text-anchor="middle">${CUPS[k].name.replace('Gibraltar glass', 'Gibraltar').replace('Cappuccino cup', 'Cappuccino')}</text><text class="lbl2" x="${x}" y="428" text-anchor="middle">${CUPS[k].size}</text></g>`; });
@@ -754,7 +754,6 @@ function canPick(it) {
   if (k === 'pf') { const p = pfById(v); return p && !p.job; }
   if (k === 'cup') { const c = cupById(v); return c && !c.job && !W.pits.some(p => p.job && p.job.cup === c.id) && !W.pfs.some(p => p.job && p.job.k === 'brew' && p.job.cup === c.id); }
   if (k === 'pit') { const p = pitById(v); return p && !p.job; }
-  if (k === 'stack') return DRINKS.some(d => d.cup === v && d.lvl <= S.lvl);
   return true;
 }
 function dragArt(it) {
