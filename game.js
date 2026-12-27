@@ -425,7 +425,7 @@ function hearts(x, y, h) {
 // on top, your build counter below. Drag items, or tap one to pick it up
 // and tap where it goes.
 // =====================================================================
-const VW = 400, WH = 1000;
+const VW = 400, WH = 1262;
 const groupXs = () => ({ 1: [276], 2: [248, 306], 3: [236, 276, 316] }[groupCount()]);
 const wandXs = () => wandCount() === 2 ? [354, 386] : [370];
 const pitcherCount = () => Math.max(wandCount(), tier('pitcher') >= 2 ? 2 : 1);
@@ -436,8 +436,12 @@ const unlockedSyrups = () => Object.keys(SYRUPS).filter(k => SYRUPS[k].lvl <= S.
 const unlockedTops = () => Object.keys(TOPPINGS).filter(k => TOPPINGS[k].lvl <= S.lvl);
 const unlockedMilks = () => Object.keys(MILKS).filter(k => k === 'whole' || k === 'skim' || (k === 'half' ? S.lvl >= 9 : S.lvl >= 2));
 const milkX = i => 28 + i * 46, MILK_Y = 772, restX = i => [306, 362][i];
-const syrX = i => 24 + i * 44, SYR_Y = 872;
-const topX = i => 26 + i * 46, TOP_Y = 972, ICE_X = 268, WHIP_X = 318, KNOCK = [366, 972], ICECREAM_X = 218;
+const syrX = i => 44 + (i % 5) * 78, syrY = i => 900 + Math.floor(i / 5) * 106;
+const topX = i => 36 + i * 66, TOP_Y = 1128, ICE_X = 70, WHIP_X = 200, KNOCK = [330, 1250], ICECREAM_X = 36 + 5 * 66, KNOCK2 = [62, 428];
+const SHORTLBL = { cocoa: ['Cocoa', 'powder'], cinnamon: ['Cinnamon'], nutmeg: ['Nutmeg'], drizzle: ['Caramel', 'drizzle'], shavings: ['Choc', 'shavings'],
+  vanilla: ['Vanilla'], caramel: ['Caramel'], hazelnut: ['Hazelnut'], lavender: ['Lavender'], brownsugar: ['Brown', 'sugar'], pumpkin: ['Pumpkin', 'spice'],
+  choc: ['Chocolate', 'sauce'], white: ['White', 'chocolate'], condensed: ['Condensed', 'milk'], 'Half &amp; half': ['Half &amp;', 'half'] };
+function itemLabel(k, x, y) { const L = SHORTLBL[k] || [k]; return L.map((w, j) => `<text class="ilbl" x="${x}" y="${y + j * 14}" text-anchor="middle">${w}</text>`).join(''); }
 
 // ---------------- World ----------------
 const W = { pfs: [], cups: [], pits: [], sel: null, nid: 1 };
@@ -545,7 +549,7 @@ function bgSVG() {
   s += `<rect y="432" width="${VW}" height="${WH - 432}" fill="url(#wood)"/><rect y="432" width="${VW}" height="2" fill="#3a2116"/>
     <rect y="452" width="${VW}" height="1.5" fill="rgba(255,255,255,.1)"/>
     <rect y="562" width="${VW}" height="128" fill="rgba(0,0,0,.14)"/>
-    ${[692, 792, 892].map(y => `<rect y="${y}" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/>`).join('')}`;
+    ${[692].map(y => `<rect y="${y}" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/>`).join('')}`;
   CUP_ORDER.forEach((k, i) => { const x = stackX(i), d = newDrink(); d.cup = k;
     s += `<g data-it="stack:${k}"><rect x="${x - 32}" y="452" width="64" height="104" fill="transparent"/>${drawCup(d, x, STACK_Y + 8, 52)}${drawCup(d, x, STACK_Y, 52)}${drawCup(d, x, STACK_Y - 8, 52)}
       <text class="lbl" x="${x}" y="${STACK_Y + 26}" text-anchor="middle">${CUPS[k].name.replace('Gibraltar glass', 'Gibraltar').replace('Cappuccino cup', 'Cappuccino').replace('Tulip cup', 'Tulip').replace('Latte mug', 'Latte mug')}</text><text class="lbl2" x="${x}" y="${STACK_Y + 40}" text-anchor="middle">${CUPS[k].size}</text></g>`; });
@@ -554,23 +558,29 @@ function bgSVG() {
   unlockedMilks().forEach((k, i) => { const x = milkX(i);
     s += `<g data-it="milk:${k}"><rect x="${x - 23}" y="700" width="46" height="88" fill="transparent"/><path d="M${x - 16} ${MILK_Y} v-44 l7 -11 h18 l7 11 v44z" fill="${MILKS[k].color}" stroke="#b9ad98" stroke-width="1.5"/>
       <rect x="${x - 16}" y="${MILK_Y - 36}" width="32" height="14" fill="${['#2aa392', '#3c6fb4', '#d9a441', '#c9784a', '#7aa34a', '#e98aa6'][Object.keys(MILKS).indexOf(k)]}"/>
-      <text x="${x}" y="${MILK_Y - 25.5}" text-anchor="middle" font-size="8.5" font-weight="800" fill="#fff">${MILKS[k].name.split(' ')[0].replace('Half', 'H&amp;H').toUpperCase().slice(0, 6)}</text></g>`; });
-  s += `<text class="lbl2" x="12" y="788">Milk</text>`;
+      <text x="${x}" y="${MILK_Y - 25.5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">MILK</text>${itemLabel(MILKS[k].name.split(' ')[0].replace('Half', 'Half &amp; half'), x, MILK_Y + 14)}</g>`; });
   for (let i = 0; i < pitcherCount(); i++) s += `<ellipse cx="${restX(i)}" cy="${MILK_Y}" rx="26" ry="6" fill="rgba(0,0,0,.25)"/>`;
-  s += `<text class="lbl2" x="${restX(0) + (pitcherCount() > 1 ? 28 : 0)}" y="788" text-anchor="middle">Pitcher${pitcherCount() > 1 ? 's' : ''}</text>`;
-  unlockedSyrups().forEach((k, i) => { const x = syrX(i), v = SYRUPS[k];
-    s += `<g data-it="syr:${k}"><rect x="${x - 22}" y="798" width="44" height="90" fill="transparent"/><rect x="${x - 14}" y="${SYR_Y - 50}" width="28" height="50" rx="6" fill="${v.color}" stroke="rgba(0,0,0,.35)"/>
-      <rect x="${x - 4}" y="${SYR_Y - 64}" width="8" height="14" fill="#333"/><rect x="${x - 4}" y="${SYR_Y - 67}" width="15" height="4" fill="#333"/>
-      <rect x="${x - 12}" y="${SYR_Y - 36}" width="24" height="12" fill="#fbf4e6"/><text x="${x}" y="${SYR_Y - 27}" text-anchor="middle" font-size="7.5" font-weight="800" fill="#3a2116">${v.name.slice(0, 5).toUpperCase()}</text></g>`; });
-  s += `<text class="lbl2" x="12" y="888">Syrups &amp; sauces</text>`;
+  s += `<text class="ilbl" x="${restX(0) + (pitcherCount() > 1 ? 28 : 0)}" y="${MILK_Y + 14}" text-anchor="middle">Pitcher${pitcherCount() > 1 ? 's' : ''}</text>`;
+  s += `<rect y="796" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/><text class="lbl2" x="12" y="814">Syrups &amp; sauces</text>`;
+  unlockedSyrups().forEach((k, i) => { const x = syrX(i), Y = syrY(i), v = SYRUPS[k];
+    s += `<g data-it="syr:${k}"><rect x="${x - 38}" y="${Y - 86}" width="76" height="104" fill="transparent"/>
+      <rect x="${x - 18}" y="${Y - 62}" width="36" height="62" rx="8" fill="${v.color}" stroke="rgba(0,0,0,.4)" stroke-width="1.5"/>
+      <rect x="${x - 5}" y="${Y - 78}" width="10" height="16" fill="#333"/><rect x="${x - 5}" y="${Y - 82}" width="20" height="5" fill="#333"/>
+      <rect x="${x - 13}" y="${Y - 44}" width="26" height="22" rx="3" fill="#fbf4e6"/><circle cx="${x}" cy="${Y - 33}" r="6" fill="${v.color}" stroke="rgba(0,0,0,.3)"/>
+      ${itemLabel(k, x, Y + 14)}</g>`; });
+  s += `<rect y="1040" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/><text class="lbl2" x="12" y="1058">Toppings</text>`;
   unlockedTops().forEach((k, i) => { const x = topX(i), v = TOPPINGS[k];
-    s += `<g data-it="top:${k}"><rect x="${x - 23}" y="898" width="46" height="90" fill="transparent"/><rect x="${x - 13}" y="${TOP_Y - 44}" width="26" height="44" rx="7" fill="#e8e8ee" stroke="#999"/><rect x="${x - 13}" y="${TOP_Y - 52}" width="26" height="11" rx="4" fill="${v.color}"/>
-      <circle cx="${x}" cy="${TOP_Y - 20}" r="7" fill="${v.color}"/></g>`; });
-  s += `<text class="lbl2" x="12" y="988">Toppings</text>`;
-  if (S.lvl >= 11) s += `<g data-it="icecream"><rect x="${ICECREAM_X - 24}" y="898" width="48" height="90" fill="transparent"/><rect x="${ICECREAM_X - 20}" y="${TOP_Y - 38}" width="40" height="38" rx="6" fill="#f3e6cf" stroke="#c9b48c"/><circle cx="${ICECREAM_X}" cy="${TOP_Y - 40}" r="12" fill="#fbf1d6"/><text class="lbl2" x="${ICECREAM_X}" y="${TOP_Y + 14}" text-anchor="middle">Gelato</text></g>`;
-  s += `<g data-it="ice"><rect x="${ICE_X - 25}" y="898" width="50" height="90" fill="transparent"/><rect x="${ICE_X - 22}" y="${TOP_Y - 44}" width="44" height="44" rx="6" fill="#cfe6ef" stroke="#8ab"/>${[0, 1, 2, 3].map(i => `<rect x="${ICE_X - 15 + (i % 2) * 16}" y="${TOP_Y - 38 + Math.floor(i / 2) * 16}" width="13" height="12" rx="3" fill="#fff" opacity=".9"/>`).join('')}<text class="lbl2" x="${ICE_X}" y="${TOP_Y + 14}" text-anchor="middle">Ice</text></g>`;
-  s += `<g data-it="whip"><rect x="${WHIP_X - 24}" y="898" width="48" height="90" fill="transparent"/><rect x="${WHIP_X - 11}" y="${TOP_Y - 60}" width="22" height="60" rx="8" fill="#e8e8f0" stroke="#999"/><rect x="${WHIP_X - 4}" y="${TOP_Y - 72}" width="8" height="13" fill="#555"/><text class="lbl2" x="${WHIP_X}" y="${TOP_Y + 14}" text-anchor="middle">Whip</text></g>`;
-  s += `<g data-it="knock"><rect x="${KNOCK[0] - 30}" y="898" width="60" height="90" fill="transparent"/><rect x="${KNOCK[0] - 26}" y="${KNOCK[1] - 40}" width="52" height="40" rx="6" fill="#2b2b2e"/><rect x="${KNOCK[0] - 22}" y="${KNOCK[1] - 32}" width="44" height="6" fill="#555"/><text class="lbl2" x="${KNOCK[0]}" y="${KNOCK[1] + 14}" text-anchor="middle">Knock</text></g>`;
+    s += `<g data-it="top:${k}"><rect x="${x - 32}" y="${TOP_Y - 66}" width="64" height="98" fill="transparent"/>
+      <rect x="${x - 17}" y="${TOP_Y - 52}" width="34" height="52" rx="8" fill="#e8e8ee" stroke="#999" stroke-width="1.5"/><rect x="${x - 17}" y="${TOP_Y - 62}" width="34" height="13" rx="5" fill="${v.color}"/>
+      ${[-8, 0, 8].map(o => `<circle cx="${x + o}" cy="${TOP_Y - 56}" r="1.6" fill="#fff"/>`).join('')}
+      <circle cx="${x}" cy="${TOP_Y - 24}" r="10" fill="${v.color}"/>
+      ${itemLabel(k, x, TOP_Y + 14)}</g>`; });
+  if (S.lvl >= 11) s += `<g data-it="icecream"><rect x="${ICECREAM_X - 32}" y="${TOP_Y - 66}" width="64" height="98" fill="transparent"/><rect x="${ICECREAM_X - 22}" y="${TOP_Y - 40}" width="44" height="40" rx="6" fill="#f3e6cf" stroke="#c9b48c"/><circle cx="${ICECREAM_X}" cy="${TOP_Y - 42}" r="13" fill="#fbf1d6"/>${itemLabel('Gelato', ICECREAM_X, TOP_Y + 14)}</g>`;
+  s += `<rect y="1164" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/>`;
+  s += `<g data-it="ice"><rect x="${ICE_X - 50}" y="1170" width="100" height="92" fill="transparent"/><rect x="${ICE_X - 26}" y="${KNOCK[1] - 60}" width="52" height="46" rx="6" fill="#cfe6ef" stroke="#8ab"/>${[0, 1, 2, 3].map(i => `<rect x="${ICE_X - 18 + (i % 2) * 19}" y="${KNOCK[1] - 54 + Math.floor(i / 2) * 19}" width="15" height="15" rx="3" fill="#fff" opacity=".9"/>`).join('')}${itemLabel('Ice', ICE_X, KNOCK[1] - 1)}</g>`;
+  s += `<g data-it="whip"><rect x="${WHIP_X - 50}" y="1170" width="100" height="92" fill="transparent"/><rect x="${WHIP_X - 13}" y="${KNOCK[1] - 66}" width="26" height="52" rx="9" fill="#e8e8f0" stroke="#999"/><rect x="${WHIP_X - 5}" y="${KNOCK[1] - 78}" width="10" height="13" fill="#555"/>${itemLabel('Whipped cream', WHIP_X, KNOCK[1] - 1)}</g>`;
+  s += `<g data-it="knock"><rect x="${KNOCK[0] - 60}" y="1170" width="120" height="92" fill="transparent"/><rect x="${KNOCK[0] - 32}" y="${KNOCK[1] - 58}" width="64" height="44" rx="6" fill="#2b2b2e"/><rect x="${KNOCK[0] - 26}" y="${KNOCK[1] - 50}" width="52" height="7" fill="#555"/>${itemLabel('Bin', KNOCK[0], KNOCK[1] - 1)}</g>`;
+  s += `<g data-it="knock2"><rect x="24" y="404" width="76" height="28" rx="5" fill="#2b2b2e"/><rect x="30" y="410" width="64" height="5" fill="#555"/><text class="lbl2" x="62" y="427" text-anchor="middle" fill="#ddd">Knock box</text></g>`;
   return s;
 }
 
@@ -620,8 +630,10 @@ function tickCam(dt) {
   const ny = Math.abs(cam.target - cam.y) < 0.5 ? cam.target : cam.y + (cam.target - cam.y) * Math.min(1, dt * 9);
   if (ny !== cam.y || !tickCam.set) { cam.y = ny; const svg = $('room'); if (svg) svg.setAttribute('viewBox', `0 ${cam.y.toFixed(1)} ${VW} ${cam.h.toFixed(1)}`); tickCam.set = true; }
   const up = $('camUp'), dn = $('camDown');
-  if (up) { up.classList.toggle('off', cam.target <= 1); dn.classList.toggle('off', cam.target >= camMax() - 1); }
+  if (up) { up.classList.toggle('off', cam.target <= 1); dn.classList.toggle('off', cam.target >= camMax() - 1); const [a, b] = camLabels(); if (up.lastChild.textContent !== a) up.lastChild.textContent = a; if (dn.firstChild.textContent !== b) dn.firstChild.textContent = b; }
 }
+function camStops() { return [0, Math.min(camMax(), 446), camMax()]; }
+function camLabels() { const st = camStops(), y = cam.target; const up = y > st[1] + 20 ? 'Counter' : 'Bar', dn = y < st[1] - 20 ? 'Counter' : 'Add-ins'; return [up, dn]; }
 function camShow(y) { if (y < cam.y + 40 || y > cam.y + cam.h - 40) setCam(y - cam.h * 0.45); }
 
 // ---------------- Dynamic scene ----------------
@@ -636,8 +648,8 @@ function renderScene() {
   svg.addEventListener('pointerup', onUp);
   svg.addEventListener('pointercancel', onCancel);
   $('gstrip').addEventListener('pointerdown', onGuestTap);
-  $('camUp').onclick = () => { setCam(0); SFX.play('tap'); };
-  $('camDown').onclick = () => { setCam(camMax()); SFX.play('tap'); };
+  $('camUp').onclick = () => { const st = camStops(); let t = 0; for (const y of st) if (y < cam.target - 20) t = y; setCam(t); SFX.play('tap'); };
+  $('camDown').onclick = () => { const st = camStops(); let t = camMax(); for (const y of [...st].reverse()) if (y > cam.target + 20) t = y; setCam(t); SFX.play('tap'); };
   tickCam.set = false; cam.h = camH(); tickCam(0);
   liveScene(); liveGuests();
 }
@@ -705,7 +717,7 @@ function liveScene() {
   // hint glow and path
   const h = curHint;
   if (h && h.from && !holding && h.show) {
-    const a = keyPos(h.from), b = h.to && !h.to.startsWith('guest:') ? keyPos(h.to) : h.to && a ? [a[0], cam.y + 6] : null;
+    const a = keyPos(h.from), b = h.to && !h.to.startsWith('guest:') ? keyPos(h.to === 'knock' && h.from.startsWith('pf') ? 'knock2' : h.to) : h.to && a ? [a[0], cam.y + 6] : null;
     if (a) s += `<circle class="hintglow" cx="${a[0]}" cy="${a[1]}" r="${h.fromR || 32}"/>`;
     if (a && b) { const mx = (a[0] + b[0]) / 2 + (Math.abs(a[1] - b[1]) < 40 ? 0 : 30), my = Math.min(a[1], b[1]) - 50; s += `<path class="hintpath" d="M${a[0]} ${a[1]} Q${mx} ${my} ${b[0]} ${b[1]}"/>${h.to.startsWith('guest:') ? '' : `<circle class="hintdot" cx="${b[0]}" cy="${b[1]}" r="20"/>`}`;
       const p = (G.t * 0.7) % 1, q = 1 - p, px = q * q * a[0] + 2 * q * p * mx + p * p * b[0], py = q * q * a[1] + 2 * q * p * my + p * p * b[1];
@@ -736,13 +748,14 @@ function keyPos(key) {
     case 'group': return [groupXs()[i], GROUP_Y + 8];
     case 'brew': return [groupXs()[i], BREW_Y];
     case 'wand': return [wandXs()[i], 380];
-    case 'syr': return [syrX(unlockedSyrups().indexOf(v)), SYR_Y - 28];
-    case 'top': return [topX(unlockedTops().indexOf(v)), TOP_Y - 26];
+    case 'syr': { const j = unlockedSyrups().indexOf(v); return [syrX(j), syrY(j) - 34]; }
+    case 'top': return [topX(unlockedTops().indexOf(v)), TOP_Y - 30];
     case 'milk': return [milkX(unlockedMilks().indexOf(v)), MILK_Y - 30];
-    case 'ice': return [ICE_X, TOP_Y - 22];
-    case 'icecream': return [ICECREAM_X, TOP_Y - 24];
-    case 'whip': return [WHIP_X, TOP_Y - 32];
-    case 'knock': return [KNOCK[0], KNOCK[1] - 22];
+    case 'ice': return [ICE_X, KNOCK[1] - 38];
+    case 'icecream': return [ICECREAM_X, TOP_Y - 30];
+    case 'whip': return [WHIP_X, KNOCK[1] - 40];
+    case 'knock': return [KNOCK[0], KNOCK[1] - 36];
+    case 'knock2': return [KNOCK2[0], KNOCK2[1] - 10];
     case 'rest': return [restX(i), MILK_Y - 28];
     case 'machine': return [282, 228];
   }
@@ -865,7 +878,7 @@ function dropTargets(it) {
     if (!pfAt({ k: 'grinder' }) && p.st === 'empty') { add('grind', 70); T.push({ key: 'grind', x: 62, y: 240, r: 80 }); }
     if (!pfAt({ k: 'tamp' }) && p.st === 'dosed') add('tamp', 54);
     groupXs().forEach((x, i) => { if (!pfAt({ k: 'group', i })) add('group:' + i, groupCount() === 3 ? 32 : 44); });
-    if (p.st !== 'empty') add('knock', 56); }
+    if (p.st !== 'empty') { add('knock2', 50); add('knock', 56); } }
   if (k === 'pit') { const p = pitById(v);
     if (p.milk && !p.milk.steamed) wandXs().forEach((x, i) => { if (!pitAt('wand', i)) add('wand:' + i, 60); });
     if (p.milk) W.cups.forEach(c => add('cup:' + c.id, 50));
@@ -902,6 +915,7 @@ function newCup(type, key) {
   return c;
 }
 function dropOn(it, key) {
+  if (key === 'knock2') key = 'knock';
   const [k, v] = it.split(':'), [tk, tv] = key.split(':');
   if (k === 'stack') { newCup(v, key); return; }
   if (k === 'cup') {

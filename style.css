@@ -212,3 +212,4 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 .note.sm{font-size:12px;align-self:center;max-width:90px;text-align:right}
 .badgePulse{animation:eqPulse .5s ease-in-out infinite alternate}
 #dyn .hintglow,#dyn .hintpath,#dyn .hintdot,#dyn .target,#dyn .pickring,#dyn .spark,#dyn .stream,#dyn .steamPuff,#dyn text,#gstrip text{pointer-events:none}
+.ilbl{font:800 12.5px var(--font);fill:#fff6e6;paint-order:stroke;stroke:#2a170d;stroke-width:3px;stroke-linejoin:round}
