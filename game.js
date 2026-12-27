@@ -756,7 +756,8 @@ const DRAGGABLE = /^(pf|cup|pit|stack|milk|syr|top|ice|icecream|whip)(:|$)/;
 function onDown(e) {
   SFX.init(); startAudio();
   if (drag || pan) return;
-  const el = e.target.closest && e.target.closest('[data-it]');
+  let el = e.target.closest && e.target.closest('[data-it]');
+  if (!el && document.elementsFromPoint) for (const x of document.elementsFromPoint(e.clientX, e.clientY)) { const c = x.closest && x.closest('#room [data-it]'); if (c) { el = c; break; } }
   const [x, y] = svgPoint(e);
   try { $('room').setPointerCapture(e.pointerId); } catch (er) {}
   e.preventDefault();
