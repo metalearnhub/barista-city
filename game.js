@@ -11,20 +11,26 @@ const SAVE_KEY = 'barista-city-v1';
 // ---------------- Save ----------------
 const fresh = () => ({ v: 1, lvl: 1, xp: 0, coins: 40, rep: 3, grind: 5, gear: {}, quests: [],
   stats: { served: 0, five: 0, shifts: 0, walkouts: 0, bestShift: 0, bestArt: 0, drinks: {} },
-  settings: { coach: true, music: 0.5, amb: 0.6, sfx: 0.85, muted: false }, welcomed: false });
+  settings: { mode: 'easy', music: 0.5, amb: 0.6, sfx: 0.85, muted: false }, welcomed: false });
 let S = fresh();
 try { const raw = localStorage.getItem(SAVE_KEY); if (raw) S = Object.assign(fresh(), JSON.parse(raw)); } catch (e) {}
 S.settings = Object.assign(fresh().settings, S.settings || {});
 S.stats = Object.assign(fresh().stats, S.stats || {});
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
 const tier = id => S.gear[id] || 0;
+if (!S.settings.mode) S.settings.mode = S.settings.coach === false ? 'pro' : 'easy';
+const mode = () => S.settings.mode || 'easy';
+const coachOn = () => mode() !== 'pro';
+const MODES = { easy: { name: 'Easy', text: 'Glowing step-by-step hints, patient guests, forgiving scoring. Coins ×0.9.', pay: 0.9 },
+  barista: { name: 'Barista', text: 'Hints point to the next station only. Normal patience and scoring.', pay: 1 },
+  pro: { name: 'Pro', text: 'No hints or target zones. 15% more points and coins.', pay: 1.15 } };
 
 // ---------------- Runtime state ----------------
 const G = { running: false, practice: false, t: 0, dur: 210, spawnIn: 2, guests: [], activeId: null, nextId: 1, res: null, ended: false };
 const pf = { dose: 0, dist: 0, tamp: 0, tamped: false, used: false };
 const pitcher = { type: null, ml: 0, temp: 5, foam: 0, silky: 0 };
 let station = 'cup', brew = null, grinding = null, tamping = null, steaming = null, pouringMilk = null, pouringWater = null;
-let wandMode = 'stretch', milkChoice = 'whole', live = null, art = null, resultTimer = null;
+let whyOpen = false, wandMode = 'stretch', milkChoice = 'whole', live = null, art = null, resultTimer = null;
 
 const newDrink = () => ({ cup: null, layers: [], shot: null, water: 0, waterBeforeShot: false, milk: null, pumps: {},
   toppings: [], whip: false, ice: false, iceCream: false, art: null, shotAfterMilk: false });
@@ -103,7 +109,7 @@ function spawnGuest(spec) {
   const used = G.guests.filter(g => g.state !== 'leaving').map(g => g.slot);
   let slot = 0; while (used.includes(slot)) slot++;
   const complexity = 60 + (spec.shot ? 15 : 0) + (spec.milk ? 25 : 0) + (spec.art ? 15 : 0) + Object.keys(spec.pumps).length * 5 + spec.toppings.length * 4;
-  const maxP = complexity * GUEST_TYPES[type].patience * (1 + 0.1 * tier('decor')) * (G.practice ? 99 : 1);
+  const maxP = complexity * GUEST_TYPES[type].patience * (1 + 0.1 * tier('decor')) * (mode() === 'easy' ? 1.6 : 1) * (G.practice ? 99 : 1);
   const g = { id: G.nextId++, name: pick(NAMES), type, spec, patience: maxP, maxP, slot, state: 'walking', drink: newDrink(), born: G.t,
     look: { skin: pick(SKINS), hair: pick(HAIRS), style: Math.floor(Math.random() * 6), shirt: pick(SHIRTS), acc: Math.floor(Math.random() * 6) },
     rush: isRush() };
@@ -131,7 +137,7 @@ function isRush() { const f = G.t / G.dur; return G.running && !G.practice && f 
 
 // ---------------- Scoring ----------------
 function inRange(v, [a, b]) { return v >= a && v <= b; }
-function bandScore(v, [a, b], tol) { if (v >= a && v <= b) return 1; const d = v < a ? a - v : v - b; return clamp(1 - d / tol, 0, 1); }
+function bandScore(v, [a, b], tol) { if (mode() === 'easy') tol *= 1.7; if (v >= a && v <= b) return 1; const d = v < a ? a - v : v - b; return clamp(1 - d / tol, 0, 1); }
 function evaluate(g) {
   const s = g.spec, d = g.drink, items = [];
   const add = (label, sc, w, note) => items.push({ label, s: clamp(sc, 0, 1), w, note: note || '' });
@@ -215,6 +221,7 @@ function evaluate(g) {
   let q = items.reduce((a, i) => a + i.s * i.w, 0) / items.reduce((a, i) => a + i.w, 0);
   if (!s.art && d.art) q += d.art.score * 0.05;
   q -= GUEST_TYPES[g.type].strict;
+  if (mode() === 'easy') q += (1 - q) * 0.2;
   q = clamp(q, 0, 1);
   const stars = q >= 0.9 ? 5 : q >= 0.78 ? 4 : q >= 0.62 ? 3 : q >= 0.45 ? 2 : 1;
   return { items, q, stars };
@@ -228,7 +235,7 @@ function serve() {
   if (!g.drink.cup) { toast('Put the drink in a cup first', 'warn'); station = 'cup'; renderStation(); renderRail(); return; }
   if (brew && brew.drink === g.drink) { toast('The shot is still pouring'); return; }
   SFX.play('bell');
-  const ev = evaluate(g), sp = clamp(g.patience / g.maxP, 0, 1), T = GUEST_TYPES[g.type], coachMul = S.settings.coach ? 1 : 1.15;
+  const ev = evaluate(g), sp = clamp(g.patience / g.maxP, 0, 1), T = GUEST_TYPES[g.type], coachMul = MODES[mode()].pay;
   let coins = 0, tip = 0, points = 0, xp = 0;
   if (!G.practice) {
     coins = Math.round(g.spec.price * (0.6 + ev.q * 0.8) * coachMul);
@@ -383,7 +390,7 @@ function tick(dt) {
       if (G.spawnIn <= 0 && G.t < G.dur) {
         if (waiting < capacity()) spawnGuest();
         const base = clamp(38 - S.lvl * 1.1 - (S.rep - 3) * 3, 13, 40);
-        G.spawnIn = base * (isRush() ? 0.55 : 1) / (tier('sign') ? 1.2 : 1) * rnd(0.8, 1.2);
+        G.spawnIn = base * (mode() === 'easy' ? 1.35 : 1) * (isRush() ? (mode() === 'easy' ? 0.7 : 0.55) : 1) / (tier('sign') ? 1.2 : 1) * rnd(0.8, 1.2);
       }
       for (const g of G.guests) {
         if (g.state !== 'waiting') continue;
@@ -434,7 +441,9 @@ function liveCommon() {
     if (mood !== g.shownMood) { g.shownMood = mood; const m = document.querySelector(`[data-gid="${g.id}"] .mouth`); if (m) m.setAttribute('d', MOUTHS[mood]); }
   }
   // cup mini (cheap redraw at 10 fps)
+  liveBar();
   liveCommon.n = (liveCommon.n || 0) + 1;
+  if (liveCommon.n % 4 === 0) applyHint();
   if (liveCommon.n % 6 === 0) { renderCupMini(); renderRailBusy(); }
 }
 
@@ -581,7 +590,7 @@ function addPump(k) {
   d.pumps[k] = (d.pumps[k] || 0) + 1;
   const L = d.layers[d.layers.length - 1];
   if (L && L.k === 'syr-' + k) L.ml += PUMP_ML; else d.layers.push({ k: 'syr-' + k, ml: PUMP_ML, color: SYRUPS[k].color });
-  SFX.play('pump');
+  SFX.play('pump'); bumpBottle();
 }
 function clearPumps() {
   const d = needDrink(); if (!d) return;
@@ -683,7 +692,7 @@ function sceneStatic() {
   let s = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd0e0"/><stop offset="1" stop-color="#f6d9b0"/></linearGradient>
     <pattern id="tiles" width="14" height="7" patternUnits="userSpaceOnUse"><rect width="14" height="7" fill="#f3ede2"/><path d="M0 6.5h14M7 0v7" stroke="#d9cfbf" stroke-width=".8"/></pattern>
     <radialGradient id="lamp" cx=".5" cy="0" r="1"><stop offset="0" stop-color="rgba(255,214,140,.45)"/><stop offset="1" stop-color="rgba(255,214,140,0)"/></radialGradient></defs>
-    <rect width="400" height="200" fill="#e7cfaa"/><rect y="0" width="400" height="12" fill="#cfa77a"/>
+    <rect width="400" height="260" fill="#e7cfaa"/><rect y="0" width="400" height="12" fill="#cfa77a"/>
     <rect y="96" width="400" height="60" fill="url(#tiles)"/>
     <rect x="16" y="22" width="92" height="70" rx="4" fill="#5c3a28"/><rect x="21" y="27" width="82" height="60" fill="url(#sky)"/>
     <path d="M21 87 v-20 h12 v-12 h10 v32 M48 87 v-28 h14 v28 M66 87 v-16 h16 v-8 h10 v24 h11" fill="#b78f74" opacity=".7"/>
@@ -702,15 +711,14 @@ function sceneStatic() {
   return s;
 }
 function sceneFront() {
-  let s = `<rect y="148" width="400" height="10" fill="#8a5a3a"/><rect y="146" width="400" height="4" fill="#b47c52"/><rect y="158" width="400" height="42" fill="#5c3a28"/>
-    ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="${8 + i * 50}" y="164" width="42" height="30" rx="3" fill="none" stroke="#4a2c1c" stroke-width="2"/>`).join('')}`;
-  if (tier('pastry')) s += `<rect x="318" y="118" width="70" height="30" rx="3" fill="rgba(220,240,245,.35)" stroke="#f4ece0" stroke-width="1.5"/><path d="M326 140 q8 -12 16 0z M346 140 q8 -12 16 0z M366 140 q8 -12 16 0z" fill="#d9952f"/>`;
-  if (tier('tipjar')) s += `<path d="M14 128 h18 v18 q0 3 -3 3 h-12 q-3 0 -3 -3z" fill="rgba(220,240,245,.35)" stroke="#f4ece0" stroke-width="1.2"/><circle cx="21" cy="144" r="3" fill="#f2b632"/><circle cx="26" cy="141" r="3" fill="#f2b632"/>`;
+  let s = barSVG();
+  if (tier('pastry')) s += `<rect x="318" y="114" width="70" height="30" rx="3" fill="rgba(220,240,245,.35)" stroke="#f4ece0" stroke-width="1.5"/><path d="M326 136 q8 -12 16 0z M346 136 q8 -12 16 0z M366 136 q8 -12 16 0z" fill="#d9952f"/>`;
+  if (tier('tipjar')) s += `<path d="M14 124 h18 v18 q0 3 -3 3 h-12 q-3 0 -3 -3z" fill="rgba(220,240,245,.35)" stroke="#f4ece0" stroke-width="1.2"/><circle cx="21" cy="140" r="3" fill="#f2b632"/><circle cx="26" cy="137" r="3" fill="#f2b632"/>`;
   return s;
 }
 function renderScene() {
   G.guests.forEach(g => { if (g.state === 'walking' && g.rendered) g.placed = true; g.rendered = true; });
-  $('scene').innerHTML = `<svg class="room" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice">${sceneStatic()}<g id="guests">${G.guests.map(guestSVG).join('')}</g>${sceneFront()}</svg>`;
+  $('scene').innerHTML = `<svg class="room" viewBox="0 0 400 260" preserveAspectRatio="xMidYMax slice">${sceneStatic()}<g id="guests">${G.guests.map(guestSVG).join('')}</g>${sceneFront()}</svg>`;
   // trigger the walk-in transition on next frame
   const goers = G.guests.filter(g => g.state === 'leaving' && !g.gone);
   if (goers.length) requestAnimationFrame(() => requestAnimationFrame(() => goers.forEach(g => {
@@ -718,6 +726,7 @@ function renderScene() {
   const walking = G.guests.filter(g => g.state === 'walking' && !g.placed);
   if (walking.length) requestAnimationFrame(() => requestAnimationFrame(() => walking.forEach(g => {
     g.placed = true; const el = document.querySelector(`[data-gid="${g.id}"]`); if (el) el.style.transform = `translate(${slotX(g.slot)}px,150px)`; })));
+  document.querySelectorAll('#scene .eq').forEach(el => el.onclick = () => { station = el.dataset.eq; SFX.play('tap'); renderStation(); renderRail(); });
   document.querySelectorAll('#scene .guest').forEach(el => el.onclick = () => { const g = G.guests.find(x => x.id === +el.dataset.gid); if (g && g.state !== 'leaving') selectGuest(g.id); });
   G.guests.forEach(g => g.shownMood = null);
 }
@@ -738,6 +747,182 @@ function renderDrinkBar() {
 }
 function renderCupMini() { const g = active(); $('cupMini').innerHTML = cupSVG(g ? g.drink.cup : null, g ? g.drink : null); }
 
+// ---------------- The bar: the barista's own counter, drawn in the scene ----------------
+const EQ = {
+  cup:    { x: 32,  top: 186, box: [6, 184, 52, 44],   label: 'Cup' },
+  grind:  { x: 92,  top: 140, box: [68, 142, 48, 86],  label: 'Grind' },
+  tamp:   { x: 150, top: 166, box: [122, 168, 58, 60], label: 'Tamp' },
+  brew:   { x: 222, top: 140, box: [164, 142, 122, 86], label: 'Brew' },
+  milk:   { x: 314, top: 150, box: [288, 152, 52, 76], label: 'Milk' },
+  extras: { x: 369, top: 182, box: [342, 184, 56, 44], label: 'Extras' },
+  art:    { x: 226, top: 196, box: [208, 198, 36, 30], label: '' }
+};
+function barSVG() {
+  const t = tier('machine'), body = ['#c74a3d', '#d0d4d8', '#e9e2d4', '#26262a'][t], trim = ['#8f2f26', '#9aa0a6', '#b08a4a', '#c98a4b'][t];
+  const gcol = ['#2b2b2e', '#c8ccd0', '#e2564a'][tier('grinder')];
+  const glows = Object.entries(EQ).map(([k, e]) => `<rect class="eqglow" data-glow="${k}" x="${e.box[0]}" y="${e.box[1]}" width="${e.box[2]}" height="${e.box[3]}" rx="10"/>`).join('');
+  const bottles = ['#e9d6a7', '#c9822f', '#4a2717'].map((c, i) => `<g class="btl" id="btl${i}"><rect x="${346 + i * 15}" y="200" width="12" height="26" rx="2.5" fill="${c}"/><rect x="${349 + i * 15}" y="192" width="6" height="8" fill="#2b2b2e"/><rect x="${347 + i * 15}" y="190" width="12" height="3" rx="1" fill="#2b2b2e"/></g>`).join('');
+  return `
+  <rect y="158" width="400" height="70" fill="#4a2c1c"/>
+  ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="${8 + i * 50}" y="162" width="42" height="58" rx="3" fill="none" stroke="#3a2116" stroke-width="2"/>`).join('')}
+  <rect y="146" width="400" height="12" fill="#8a5a3a"/><rect y="144" width="400" height="4" fill="#b47c52"/>
+  <rect y="226" width="400" height="8" fill="#c08a5c"/><rect y="234" width="400" height="26" fill="#2b1a12"/>
+  ${glows}
+  <g class="eq" data-eq="cup"><rect x="10" y="222" width="44" height="5" rx="2" fill="#6b4a35"/>
+    ${[[14, 206], [32, 206], [23, 190]].map(([x, y]) => `<path d="M${x} ${y + 16} l3 -16 h12 l3 16z" fill="#f4ece0" stroke="#cdbfa9"/>`).join('')}</g>
+  <g class="eq" data-eq="grind"><path d="M76 150 h32 l-6 22 h-20z" fill="rgba(220,235,240,.3)" stroke="#e8f0f2" stroke-width="1.5"/>
+    ${[0, 1, 2, 3, 4, 5].map(i => `<ellipse cx="${84 + (i % 3) * 8}" cy="${166 - Math.floor(i / 3) * 6}" rx="3" ry="4" fill="#5a3320"/>`).join('')}
+    <rect x="74" y="172" width="36" height="36" rx="6" fill="${gcol}"/><rect x="80" y="178" width="24" height="9" rx="2" fill="#0d1a14"/><rect x="83" y="181" width="12" height="3" fill="#9ff0c4"/>
+    <rect x="88" y="208" width="8" height="5" fill="#888"/><g id="bGrounds" opacity="0"><path class="grindFall" d="M92 213 v8" stroke="#4a2a1a" stroke-width="3" stroke-dasharray="2 2"/></g>
+    <rect x="72" y="221" width="40" height="6" rx="2" fill="#555"/></g>
+  <g class="eq" data-eq="tamp"><rect x="124" y="222" width="54" height="5" rx="2" fill="#1d1d20"/>
+    <g id="bPf"><ellipse cx="146" cy="217" rx="15" ry="5" fill="#3a3a3e"/><ellipse id="bPfCoffee" cx="146" cy="216" rx="12" ry="3.5" fill="#4a2a1a" opacity="0"/><rect x="160" y="214" width="18" height="5" rx="2.5" fill="#3a2116"/></g>
+    <g id="bTamper"><circle cx="146" cy="178" r="6" fill="#6b3f26"/><rect x="144" y="183" width="4" height="10" fill="#9aa0a6"/><rect x="134" y="193" width="24" height="6" rx="2" fill="#b8bcc2"/></g></g>
+  <g class="eq" data-eq="brew">
+    ${t === 2 ? `<g id="bLever"><rect x="219" y="118" width="7" height="34" rx="3.5" fill="#3a2116"/><circle cx="222.5" cy="118" r="6" fill="#3a2116"/></g>` : ''}
+    <rect x="168" y="150" width="114" height="40" rx="9" fill="${body}"/><rect x="168" y="182" width="114" height="8" fill="${trim}"/>
+    <circle cx="186" cy="166" r="7" fill="#f4f0e8" stroke="${trim}" stroke-width="2"/><path d="M186 166 l4 -4" stroke="#333" stroke-width="1.5"/>
+    <rect x="236" y="158" width="30" height="13" rx="3" fill="#0d1a14"/><text id="bMt" x="251" y="168" text-anchor="middle" font-size="10" fill="#9ff0c4" font-weight="800">0.0</text>
+    <rect x="214" y="190" width="24" height="7" rx="2" fill="#8a8f96"/>
+    <g id="bPfLocked" opacity="0"><rect x="208" y="196" width="36" height="6" rx="3" fill="#2b2b2e"/><rect x="244" y="197" width="26" height="4" rx="2" fill="#3a2116"/></g>
+    <g id="bStream" opacity="0"><path class="stream" d="M222 202 v12 M230 202 v12" stroke="#6b3d20" stroke-width="2.2" stroke-dasharray="5 3"/></g>
+    <rect x="246" y="190" width="6" height="6" fill="#8a8f96"/><g id="bWater" opacity="0"><path class="stream" d="M249 196 q-3 10 -12 16" stroke="#a8c6d0" stroke-width="2.2" fill="none" stroke-dasharray="5 3"/></g>
+    <g id="bCup"></g>
+    <rect x="196" y="224" width="62" height="3" fill="#777"/>
+    <path d="M280 170 q14 4 16 32" stroke="#9aa0a6" stroke-width="3" fill="none"/></g>
+  <g class="eq" data-eq="milk">
+    <g id="bCarton" opacity="0"><g transform="rotate(-50 330 166)"><rect x="322" y="150" width="16" height="26" rx="2" fill="#f4f6f7" stroke="#9aa3ab"/><path d="M322 150 l8 -7 l8 7z" fill="#e2564a"/></g><path class="stream" d="M318 172 v22" stroke="#fbf7ef" stroke-width="2.5" stroke-dasharray="5 3"/></g>
+    <clipPath id="bPClip"><path d="M301 197 h24 l2 28 h-28z"/></clipPath>
+    <path d="M298 196 h28 l4 -3 l-2 6 l2 27 h-32z" fill="#d6dbe0" stroke="#9aa3ab" stroke-width="1.2"/><path d="M298 202 q-8 2 -6 10 q1 6 6 7" stroke="#9aa3ab" stroke-width="3" fill="none"/>
+    <g clip-path="url(#bPClip)"><rect id="bPMilk" x="296" y="226" width="34" height="0" fill="#fbf7ef"/><rect id="bPFoam" x="296" y="226" width="34" height="0" fill="#fffdf8"/></g>
+    <g id="bPuffs" opacity="0" fill="#fff"><circle class="steamPuff" cx="300" cy="188" r="5"/><circle class="steamPuff" cx="310" cy="184" r="4" style="animation-delay:.4s"/><circle class="steamPuff" cx="294" cy="182" r="3.5" style="animation-delay:.8s"/></g>
+    <g id="bArtPour" opacity="0"><g transform="rotate(-35 250 190)"><path d="M244 182 h20 l3 -2 l-1 4 l1 18 h-22z" fill="#d6dbe0" stroke="#9aa3ab"/></g><path class="stream" d="M240 196 v10" stroke="#fbf7ef" stroke-width="2.5" stroke-dasharray="5 3"/></g></g>
+  <g class="eq" data-eq="extras">${bottles}</g>
+  ${Object.entries(EQ).filter(([k]) => k !== 'art').map(([k, e]) => `<text class="eqlbl" data-lbl="${k}" x="${e.x}" y="252" text-anchor="middle">${e.label}</text>`).join('')}
+  <g id="bArrow" opacity="0"><g class="bounce"><path d="M-8 -12 h16 l-8 10z" fill="#f2b632" stroke="#3a2116" stroke-width="1.5"/></g></g>`;
+}
+let barN = 0;
+function liveBar() {
+  const set = (id, a, v) => { const e = document.getElementById(id); if (e) e.setAttribute(a, v); };
+  const inMachine = !!brew || pf.used;
+  set('bGrounds', 'opacity', grinding ? 1 : 0);
+  set('bPfCoffee', 'opacity', pf.dose > 0 && !inMachine ? 1 : 0);
+  set('bPf', 'opacity', inMachine ? 0.35 : 1);
+  set('bPfLocked', 'opacity', inMachine ? 1 : 0);
+  set('bTamper', 'transform', `translate(0,${tamping ? 12 : pf.tamped && !inMachine ? 6 : 0})`);
+  set('bStream', 'opacity', brew && brew.t > brew.pre - 1.5 ? 1 : 0);
+  set('bWater', 'opacity', pouringWater ? 1 : 0);
+  set('bLever', 'transform', brew ? 'translate(0,16)' : '');
+  set('bCarton', 'opacity', pouringMilk ? 1 : 0);
+  set('bPuffs', 'opacity', steaming ? 1 : 0);
+  set('bArtPour', 'opacity', art && (art.holdBase || art.pouring) ? 1 : 0);
+  const g = active(), d = brew ? brew.drink : g && g.drink;
+  const mt = document.getElementById('bMt'); if (mt) mt.textContent = fmt1(brew ? brew.t : d && d.shot ? d.shot.time : 0);
+  const cap = tier('pitcher') === 2 ? 600 : 350, mh = pitcher.ml / cap * 28, fh = pitcher.ml * pitcher.foam / 100 / cap * 28;
+  set('bPMilk', 'y', 226 - mh); set('bPMilk', 'height', mh); set('bPMilk', 'fill', pitcher.type ? MILKS[pitcher.type].color : '#fbf7ef');
+  set('bPFoam', 'y', 226 - mh - fh); set('bPFoam', 'height', fh);
+  if (++barN % 6 === 0) { const c = document.getElementById('bCup'); if (c) c.innerHTML = d && d.cup ? cupSVG(d.cup, d).replace('<svg viewBox="0 0 64 72">', '<svg x="211" y="198" width="30" height="34" viewBox="0 0 64 72">') : ''; }
+}
+function bumpBottle() { const b = document.getElementById('btl' + Math.floor(Math.random() * 3)); if (!b) return; b.classList.remove('bump'); void b.getBBox; requestAnimationFrame(() => b.classList.add('bump')); setTimeout(() => b.classList.remove('bump'), 400); }
+
+// ---------------- Hints: what to press next, and when to let go ----------------
+const STLABEL = { cup: 'Cup', grind: 'Grind', tamp: 'Tamp', brew: 'Brew', milk: 'Milk', extras: 'Extras', art: 'Art', serve: 'Serve' };
+function stationGoal(st, s) {
+  const sh = s.shot ? SHOTS[s.shot] : null;
+  return { cup: `Choose the right cup for ${s.name}`, grind: 'Grind about 18 g of coffee', tamp: 'Level the coffee, then tamp 13–17 kg',
+    brew: sh ? `Pull ${sh.yield.join('–')} g in ${sh.time.join('–')} s` : 'Add hot water',
+    milk: s.milk ? `Steam ${s.milk} ml ${MILKS[s.milkType].name.toLowerCase()}${s.cold ? ' (cold, no steam)' : ''}` : '',
+    extras: 'Add the syrups, ice or toppings', art: 'Pour the base, then draw your latte art' }[st] || '';
+}
+function nextAction() {
+  const m = mode();
+  if (m === 'pro' || !G.running) return null;
+  const g = active();
+  if (!g) { const w = G.guests.find(x => x.state === 'waiting'); return w ? { sel: `[data-tid="${w.id}"]`, text: `Tap ${w.name}'s ticket to take the order` } : { text: 'Waiting for the next guest…' }; }
+  const st = nextStep(), s = g.spec, d = g.drink, easy = m === 'easy';
+  if (st === 'serve') return { st, sel: '#bellBtn', text: 'The drink is ready. Ring the bell to serve!', urgent: true };
+  if (st !== station) return { st, sel: `#rail [data-st="${st}"]`, text: `Next: ${STLABEL[st]}. ${stationGoal(st, s)}` };
+  if (!easy) return { st, text: stationGoal(st, s) };
+  const R = (sel, text, urgent) => ({ st, sel, text, urgent: !!urgent });
+  if (st === 'cup') return R(`[data-cup="${s.cup}"]`, `Tap the ${CUPS[s.cup].name.toLowerCase()} (${CUPS[s.cup].size})`);
+  if (st === 'grind') {
+    if (tier('grinder') === 2) return R('#grindBtn', 'Tap Grind 18.0 g');
+    if (grinding) return pf.dose >= 17.6 ? R('#grindBtn', 'Let go now!', true) : R('#grindBtn', `Keep holding… ${fmt1(pf.dose)} of 18 g`);
+    return R('#grindBtn', pf.used ? 'Hold Grind. It knocks out the old puck first.' : `Hold Grind until the dose reaches 18 g`);
+  }
+  if (st === 'tamp') {
+    if (pf.dist < 0.85 && !pf.tamped) return tier('dist') === 2 ? R('#palmBtn', 'Tap Spin distributor') : R('#puck', `Swirl your finger on the coffee to level it (${Math.round(pf.dist * 100)}%)`);
+    if (tier('tamper') === 1) return R('#tampBtn', 'Tap Tamp');
+    if (tamping) return tamping.kg >= 13 && tamping.kg <= 17 ? R('#tampBtn', 'Let go now!', true) : R('#tampBtn', `Keep pressing… ${Math.round(tamping.kg)} kg`);
+    return R('#tampBtn', 'Hold Tamp and let go in the green zone (13–17 kg)');
+  }
+  if (st === 'brew') {
+    const water = () => pouringWater ? (d.water >= s.water * 0.95 ? R('#waterBtn', 'Let go now!', true) : R('#waterBtn', `Keep pouring… ${Math.round(d.water)} of ${s.water} ml`)) : R('#waterBtn', `Hold Hot water to ${s.water} ml${s.waterFirst ? ' (water goes in first)' : ''}`);
+    if (s.water && s.waterFirst && d.water < s.water * 0.9 && !d.shot) return water();
+    if (brew && brew.drink === d) { const T = SHOTS[s.shot] || SHOTS.double, y = brew.yield + brew.add;
+      if (y >= T.yield[0]) return R('#brewBtn', y > T.yield[1] ? 'Over the target! Stop the shot' : 'Stop the shot now!', true);
+      return R('#brewBtn', brew.t < brew.pre ? 'Pre-infusion. The shot starts in a moment…' : `Pouring… stop at ${T.yield.join('–')} g (${Math.round(y)} g)`); }
+    if (s.shot && !d.shot) return R('#brewBtn', 'Tap Start shot');
+    if (s.water && d.water < s.water * 0.9) return water();
+    return R(null, 'Shot done.');
+  }
+  if (st === 'milk') {
+    if (pitcher.ml > 0 && pitcher.type !== s.milkType) return R('#dumpBtn', `Wrong milk in the pitcher. Dump it, then use ${MILKS[s.milkType].name.toLowerCase()}`);
+    if (pitcher.ml < s.milk * 0.9 && pitcher.temp < 20) {
+      if (!pouringMilk && milkChoice !== s.milkType) return R(`[data-milk="${s.milkType}"]`, `Pick ${MILKS[s.milkType].name}`);
+      if (pouringMilk) return pitcher.ml >= s.milk * 0.95 ? R('#pourBtn', 'Let go now!', true) : R('#pourBtn', `Keep pouring… ${Math.round(pitcher.ml)} of ${s.milk} ml`);
+      return R('#pourBtn', `Hold Pour milk to ${s.milk} ml`);
+    }
+    if (s.cold) return R('#toCupBtn', 'Cold milk is ready. Tap Pour into cup');
+    const F = FOAMS[s.foam].range, T = s.temp;
+    if (pitcher.foam < F[0] && pitcher.temp < 45) {
+      if (wandMode !== 'stretch') return R('[data-wand="stretch"]', 'Set the wand to Stretch to add foam');
+      return R('#steamBtn', steaming ? `Stretching… foam ${Math.round(pitcher.foam)}%, aim ${F[0]}–${F[1]}%` : `Hold Steam to stretch the foam to ${F[0]}–${F[1]}%`);
+    }
+    if (pitcher.temp < T[0]) {
+      if (wandMode !== 'texture') return R('[data-wand="texture"]', steaming ? 'Foam done. Switch to Texture now!' : 'Switch the wand to Texture', steaming);
+      return R('#steamBtn', steaming ? `Heating… ${Math.round(pitcher.temp)} °C, stop at ${T[0]}–${T[1]} °C` : `Hold Steam to heat to ${T[0]}–${T[1]} °C`);
+    }
+    if (steaming) return R('#steamBtn', 'Let go now!', true);
+    return R('#toCupBtn', 'Milk is ready. Tap Pour into cup');
+  }
+  if (st === 'extras') {
+    if (s.ice && !d.ice) return R('[data-ex="ice"]', 'Tap Scoop of ice (ice goes in first)');
+    if (s.iceCream && !d.iceCream) return R('[data-ex="iceCream"]', 'Tap Ice cream scoop');
+    for (const [k, n] of Object.entries(s.pumps)) { const got = d.pumps[k] || 0; if (got < n) return R(`[data-pump="${k}"]`, `Tap ${SYRUPS[k].name}: ${got} of ${n} pumps`); }
+    for (const k of s.toppings) if (!d.toppings.includes(k)) return R(`[data-top="${k}"]`, `Tap ${TOPPINGS[k].name}`);
+    if (s.whip && !d.whip) return R('[data-ex="whip"]', 'Tap Whipped cream');
+    return R(null, 'Extras done.');
+  }
+  if (st === 'art') {
+    if (!art) return R(null, 'Steam the milk first at Milk.');
+    const bf = art.base / art.total;
+    if (bf < 0.4) return R('#baseBtn', art.holdBase ? `Pouring the base… ${Math.round(bf * 100)}%` : 'Hold Base pour to fill the cup about halfway');
+    if (art.holdBase) return R('#baseBtn', 'Let go now!', true);
+    if (milkLeft() > 8) return R('#artCv', art.pattern === 'free' ? 'Hold a finger on the cup to draw. Swipe fast to finish.' : `Draw a ${LATTE_ART[art.pattern].name.toLowerCase()}: hold inside the dashed shape, then swipe down through it`);
+    return R('#finBtn', 'Tap Finish pour');
+  }
+  return null;
+}
+let hintEl = null, hintKey = '';
+function applyHint() {
+  const a = nextAction(), sel = a && a.sel ? document.querySelector(a.sel) : null;
+  if (hintEl !== sel) { if (hintEl) hintEl.classList.remove('glow'); if (sel) sel.classList.add('glow'); hintEl = sel; }
+  if (sel && !sel.classList.contains('glow')) sel.classList.add('glow');
+  const key = a ? a.text + (a.urgent ? '!' : '') : '';
+  if (key !== hintKey) {
+    hintKey = key; $('hintText').textContent = a ? a.text : (G.running ? '' : 'The café is closed. Tap Open the café to start a shift.');
+    $('hint').classList.toggle('urgent', !!(a && a.urgent));
+    if (a && a.urgent) SFX.play('tap');
+  }
+  // scene: highlight the current and next equipment, point the arrow
+  const nx = a && a.st && a.st !== 'serve' ? a.st : null;
+  document.querySelectorAll('.eqglow').forEach(r => { const k = r.dataset.glow; r.classList.toggle('on', k === station && G.running && !!active()); r.classList.toggle('next', k === nx && k !== station); });
+  document.querySelectorAll('.eqlbl').forEach(t => { t.classList.toggle('on', t.dataset.lbl === station); t.classList.toggle('next', t.dataset.lbl === nx); });
+  const ar = document.getElementById('bArrow');
+  if (ar) { const e = nx && EQ[nx]; ar.setAttribute('opacity', e ? 1 : 0); if (e) ar.setAttribute('transform', `translate(${e.x},${e.top})`); }
+}
+
 // ---------------- Rail ----------------
 const ICONS = {
   cup: '<path d="M5 8h12l-1.5 11h-9z"/><path d="M17 10h1.5a2.5 2.5 0 010 5H16"/><path d="M8 3c0 2 2 2 2 4M12 3c0 2 2 2 2 4"/>',
@@ -750,14 +935,14 @@ const ICONS = {
 };
 const STATIONS = [['cup', 'Cup'], ['grind', 'Grind'], ['tamp', 'Tamp'], ['brew', 'Brew'], ['milk', 'Milk'], ['extras', 'Extras'], ['art', 'Art']];
 function renderRail() {
-  const nx = S.settings.coach ? nextStep() : null;
+  const nx = coachOn() ? nextStep() : null;
   $('rail').innerHTML = STATIONS.map(([k, n]) => `<button data-st="${k}" class="${k === station ? 'on' : ''}${k === nx ? ' next' : ''}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg>${n}</button>`).join('');
   document.querySelectorAll('#rail button').forEach(b => b.onclick = () => { station = b.dataset.st; SFX.play('tap'); renderStation(); renderRail(); });
   renderRailBusy();
   $('bellBtn').style.animation = nx === 'serve' ? 'pulse .6s infinite alternate' : '';
 }
 function renderRailBusy() {
-  const nx = S.settings.coach ? nextStep() : null;
+  const nx = coachOn() ? nextStep() : null;
   document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('next', b.dataset.st === nx));
   $('bellBtn').style.animation = nx === 'serve' ? 'pulse .6s infinite alternate' : '';
   const busy = { brew: !!brew, milk: !!steaming, grind: !!grinding };
@@ -772,7 +957,7 @@ function nextStep() {
   for (const [k, n] of Object.entries(s.pumps)) if ((d.pumps[k] || 0) < n && !d.shot) return 'extras';
   if (s.water && s.waterFirst && d.water < s.water * 0.9) return 'brew';
   const shotStep = () => brew ? 'brew' : (pf.used || pf.dose < 17) ? 'grind' : !pf.tamped ? 'tamp' : 'brew';
-  const milkStep = () => (s.artOk && !s.cold && pitcher.temp > 40 && d.shot) ? 'art' : 'milk';
+  const milkStep = () => ((s.art || mode() !== 'easy') && s.artOk && !s.cold && !steaming && pitcher.temp >= s.temp[0] - 3 && d.shot && pitcher.type === s.milkType) ? 'art' : 'milk';
   if (s.shotLast) { if (s.milk && !d.milk) return 'milk'; if (s.shot && !d.shot) return shotStep(); }
   if (s.shot && !d.shot) return shotStep();
   if (brew && brew.drink === d) return s.milk && !d.milk ? 'milk' : 'brew';
@@ -785,7 +970,7 @@ function nextStep() {
 
 // ---------------- Coach ----------------
 function coachText() {
-  if (!S.settings.coach) return '';
+  if (!coachOn()) return '';
   const g = active(), s = g && g.spec;
   if (!g) return G.running ? 'Tap a guest at the counter or a ticket below to take their order.' : '';
   const sh = s.shot ? SHOTS[s.shot] : null;
@@ -816,7 +1001,7 @@ function holdBtn(el, start, end) {
   el.oncontextmenu = e => e.preventDefault();
 }
 function meter(id, max, band) {
-  const b = band && S.settings.coach ? `<em style="left:${band[0] / max * 100}%;width:${(band[1] - band[0]) / max * 100}%"></em>` : '';
+  const b = band && coachOn() ? `<em style="left:${band[0] / max * 100}%;width:${(band[1] - band[0]) / max * 100}%"></em>` : '';
   return `<div class="meter" id="${id}">${b}<i></i><span></span></div>`;
 }
 function setMeter(id, v, max, label, color) {
@@ -826,7 +1011,9 @@ function setMeter(id, v, max, label, color) {
 }
 function renderStation() {
   live = null; stopHoldsOnSwitch();
-  $('coach').innerHTML = coachText();
+  $('coach').innerHTML = whyOpen ? coachText() : '';
+  document.body.classList.toggle('artmode', station === 'art');
+  hintEl = null; hintKey = '';
   const P = $('panel'), g = active(), d = g && g.drink;
   const fn = { cup: stCup, grind: stGrind, tamp: stTamp, brew: stBrew, milk: stMilk, extras: stExtras, art: stArt }[station];
   fn(P, g, d);
@@ -836,136 +1023,90 @@ function stopHoldsOnSwitch() {
   if (art) { art.pouring = false; art.holdBase = false; if (art.h) { art.h.stop(); art.h = null; } }
 }
 function stCup(P, g, d) {
-  P.innerHTML = `<div class="cups">${CUP_ORDER.map(k => `<button class="cupbtn${d && d.cup === k ? ' on' : ''}" data-cup="${k}">${cupSVG(k, null)}<b>${CUPS[k].name}</b>${CUPS[k].size} · ${CUPS[k].ml} ml</button>`).join('')}</div>
-    <p class="note">${g ? 'Tap a cup to place it on the drip tray.' : 'Take an order first, then choose its cup.'}</p>`;
+  P.innerHTML = `<div class="cups">${CUP_ORDER.map(k => `<button class="cupbtn${d && d.cup === k ? ' on' : ''}" data-cup="${k}">${cupSVG(k, null)}<b>${CUPS[k].name}</b><span>${CUPS[k].size} · ${CUPS[k].ml} ml</span></button>`).join('')}</div>`;
   P.querySelectorAll('.cupbtn').forEach(b => b.onclick = () => {
     const g = active(); if (!g) { toast('Pick an order first'); return; }
     const d = g.drink, k = b.dataset.cup;
-    if (d.layers.length && d.cup !== k) { toast('The drink is already in a cup. Use the bin to start over.'); return; }
+    if (d.layers.length && d.cup !== k) { toast('The drink is already in a cup. Tap the bin twice to start over.'); return; }
     d.cup = k; SFX.play(CUPS[k].glass ? 'glass' : 'cup'); renderStation(); renderRail(); renderCupMini();
   });
 }
-function grinderSVG() {
-  const t = tier('grinder'), col = ['#2b2b2e', '#c8ccd0', '#e2564a'][t];
-  return `<svg viewBox="0 0 160 200"><path d="M52 8h56l-10 50H62z" fill="rgba(220,235,240,.25)" stroke="#e8f0f2" stroke-width="2"/>
-    ${[...Array(14)].map((_, i) => `<ellipse cx="${62 + (i * 13) % 36}" cy="${48 - Math.floor(i / 3) * 7}" rx="4" ry="5.5" fill="#5a3320" transform="rotate(${i * 40} ${62 + (i * 13) % 36} ${48 - Math.floor(i / 3) * 7})"/>`).join('')}
-    <rect x="44" y="58" width="72" height="80" rx="10" fill="${col}"/><rect x="56" y="70" width="48" height="20" rx="4" fill="#0d1a14"/>
-    <text id="gDisp" x="80" y="85" text-anchor="middle" font-size="14" font-weight="800" fill="#9ff0c4" font-family="Baloo 2, sans-serif">0.0 g</text>
-    <path d="M72 138h16v10H72z" fill="#888"/><g id="gFall" opacity="0"><path class="grindFall" d="M80 148 v22" stroke="#4a2a1a" stroke-width="5" stroke-dasharray="3 3"/></g>
-    <rect x="30" y="168" width="100" height="8" rx="4" fill="#555"/><rect x="40" y="170" width="80" height="18" rx="5" fill="#3a3a3e"/>
-    <path id="gMound" d="M44 172 q36 0 72 0z" fill="#4a2a1a"/><rect x="118" y="174" width="34" height="8" rx="4" fill="#2b1a12"/>
-    <rect x="20" y="186" width="120" height="8" rx="3" fill="#6b3f26"/></svg>`;
-}
+function readout(cells) { return `<div class="readout">${cells.map(([l, id, v]) => `<div><small>${l}</small><span id="${id || ''}">${v}</span></div>`).join('')}</div>`; }
 function stGrind(P) {
   const auto = tier('grinder') === 2;
-  P.innerHTML = `<div class="st"><div class="art-box">${grinderSVG()}</div><div class="ctl">
-    <div class="readout"><div><small>Dose</small><span id="gDose">0.0 g</span></div><div><small>Target</small>18 g</div></div>
-    <div><span class="lbl">Grind size: <b id="gsz">${S.grind}</b> (1 fine, 10 coarse)</span><input type="range" id="grindSize" min="1" max="10" step="1" value="${S.grind}"></div>
+  P.innerHTML = `<div class="ctl">${readout([['Dose', 'gDose', '0.0 g'], ['Target', '', '18 g'], ['Grind', 'gsz', S.grind]])}
+    <label class="lbl" for="grindSize">Grind size: 1 is fine (slower shot), 10 is coarse (faster shot)</label>
+    <input type="range" id="grindSize" min="1" max="10" step="1" value="${S.grind}">
     <button class="big" id="grindBtn">${auto ? 'Grind 18.0 g' : 'Hold to grind'}</button>
-    <p class="note" id="gNote"></p></div></div>`;
+    <p class="note" id="gNote"></p></div>`;
   $('grindSize').oninput = e => { S.grind = +e.target.value; $('gsz').textContent = S.grind; save(); };
   if (auto) $('grindBtn').onclick = () => { SFX.init(); startGrind(); };
   else holdBtn($('grindBtn'), startGrind, stopGrind);
   live = () => {
-    const txt = fmt1(pf.dose) + ' g';
-    $('gDose').textContent = txt; const gd = $('gDisp'); if (gd) gd.textContent = txt;
-    const f = $('gFall'); if (f) f.setAttribute('opacity', grinding ? 1 : 0);
-    const m = $('gMound'); if (m) { const h = clamp(pf.dose / 18, 0, 1.4) * 14; m.setAttribute('d', `M44 172 q36 ${-h * 2} 72 0z`); }
-    $('gNote').textContent = pf.used ? 'Used puck in the basket. Grinding will knock it out first.' : pf.dose === 0 ? '' :
-      Math.abs(pf.dose - 18) <= 0.5 ? 'Right on dose.' : pf.dose < 18 ? `${fmt1(18 - pf.dose)} g to go.` : `${fmt1(pf.dose - 18)} g over.`;
+    $('gDose').textContent = fmt1(pf.dose) + ' g';
+    $('gNote').textContent = pf.used ? 'Old puck in the basket. Grinding knocks it out first.' : pf.dose === 0 ? 'The portafilter is empty.' :
+      Math.abs(pf.dose - 18) <= 0.5 ? 'Right on dose. Next: Tamp.' : pf.dose < 18 ? `${fmt1(18 - pf.dose)} g to go.` : `${fmt1(pf.dose - 18)} g over.`;
   };
 }
 function stTamp(P) {
   const palm = tier('dist') === 2, click = tier('tamper') === 1;
-  P.innerHTML = `<div class="st"><div class="art-box"><svg viewBox="0 0 200 200" class="puck" id="puck">
-      <circle cx="100" cy="100" r="92" fill="#3a3a3e"/><circle cx="100" cy="100" r="78" fill="#2a2a2e"/><circle cx="100" cy="100" r="74" fill="#4a2a1a"/>
-      <g id="clumps"></g><circle id="tampFace" cx="100" cy="100" r="72" fill="#b8bcc2" opacity="0"/></svg>
-      <span class="note" style="position:absolute;bottom:6px">${palm ? 'Tap the button to spin the distributor' : 'Swirl your finger on the coffee'}</span></div>
-    <div class="ctl"><div><span class="lbl">Level bed</span>${meter('distM', 100, [85, 100])}</div>
-      ${palm ? '<button class="big warm" id="palmBtn">Spin distributor</button>' : ''}
-      <div><span class="lbl">Tamp pressure</span>${meter('tampM', 30, [13, 17])}</div>
-      <button class="big" id="tampBtn">${click ? 'Tamp (clicks at 15 kg)' : 'Hold to tamp'}</button>
-      <p class="note" id="tNote"></p></div></div>`;
+  P.innerHTML = `<div class="tamprow"><svg viewBox="0 0 200 200" class="puck" id="puck" aria-label="Coffee bed, swirl to level">
+      <circle cx="100" cy="100" r="96" fill="#3a3a3e"/><circle cx="100" cy="100" r="82" fill="#2a2a2e"/><circle cx="100" cy="100" r="78" fill="#4a2a1a"/>
+      <g id="clumps"></g><circle id="tampFace" cx="100" cy="100" r="76" fill="#b8bcc2" opacity="0"/></svg>
+    <div class="ctl"><span class="lbl">Level the bed</span>${meter('distM', 100, [85, 100])}
+      ${palm ? '<button class="big warm" id="palmBtn">Spin distributor</button>' : '<p class="note">Swirl your finger on the coffee.</p>'}
+      <span class="lbl">Tamp pressure</span>${meter('tampM', 30, [13, 17])}</div></div>
+    <button class="big" id="tampBtn">${click ? 'Tamp (clicks at 15 kg)' : 'Hold to tamp'}</button>
+    <p class="note" id="tNote"></p>`;
   const clumps = [...Array(26)].map(() => [rnd(40, 160), rnd(40, 160), rnd(4, 10)]).filter(([x, y]) => Math.hypot(x - 100, y - 100) < 66);
   $('clumps').innerHTML = clumps.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#2e180e"/>`).join('');
   if (palm) $('palmBtn').onclick = () => { if (pf.dose <= 0) { toast('Grind some coffee first'); return; } if (pf.tamped) { toast('Already tamped'); return; } pf.dist = 1; SFX.play('swoosh'); };
   const pk = $('puck'); let lastP = null;
   pk.addEventListener('pointerdown', e => { e.preventDefault(); lastP = [e.clientX, e.clientY]; try { pk.setPointerCapture(e.pointerId); } catch (x) {} });
   pk.addEventListener('pointermove', e => { if (!lastP) return; const dd = Math.hypot(e.clientX - lastP[0], e.clientY - lastP[1]); lastP = [e.clientX, e.clientY];
-    if (dd > 0) { addDist(dd / 1400); if (Math.random() < 0.12) SFX.play('tap'); } });
+    if (dd > 0) { addDist(dd / 1100); if (Math.random() < 0.12) SFX.play('tap'); } });
   ['pointerup', 'pointercancel'].forEach(ev => pk.addEventListener(ev, () => lastP = null));
   if (click) $('tampBtn').onclick = () => { SFX.init(); startTamp(); }; else holdBtn($('tampBtn'), startTamp, stopTamp);
   live = () => {
-    setMeter('distM', pf.dist * 100, 100, pf.dose ? Math.round(pf.dist * 100) + '%' : 'Empty basket', pf.dist >= 0.85 ? '#2aa392' : '#c98a4b');
+    setMeter('distM', pf.dist * 100, 100, pf.dose ? Math.round(pf.dist * 100) + '%' : 'Empty', pf.dist >= 0.85 ? '#2aa392' : '#c98a4b');
     const kg = tamping ? tamping.kg : pf.tamp;
     setMeter('tampM', kg, 30, Math.round(kg) + ' kg', kg >= 13 && kg <= 17 ? '#2aa392' : kg > 17 ? '#e2564a' : '#c98a4b');
     const c = $('clumps'); if (c) c.setAttribute('opacity', pf.dose ? 1 - pf.dist : 0);
     const tf = $('tampFace'); if (tf) tf.setAttribute('opacity', tamping ? 0.85 : pf.tamped ? 0.25 : 0);
-    $('tNote').textContent = pf.used ? 'Used puck. Go to the grinder for fresh coffee.' : !pf.dose ? 'Grind coffee first.' : pf.tamped ? `Tamped at ${Math.round(pf.tamp)} kg. Lock it in at Brew.` : '';
+    $('tNote').textContent = pf.used ? 'Used puck. Go to Grind for fresh coffee.' : !pf.dose ? 'Grind coffee first.' : pf.tamped ? `Tamped at ${Math.round(pf.tamp)} kg. Next: Brew.` : '';
   };
 }
-function machineSVG(d) {
-  const t = tier('machine'), body = ['#c74a3d', '#d0d4d8', '#e9e2d4', '#1f1f22'][t], trim = ['#8f2f26', '#9aa0a6', '#b08a4a', '#c98a4b'][t];
-  const lever = t === 2 ? `<g id="lever"><rect x="86" y="${brew ? 30 : -10}" width="8" height="50" rx="4" fill="#3a2116"/><circle cx="90" cy="${brew ? 30 : -10}" r="8" fill="#3a2116"/></g>` : '';
-  return `<svg viewBox="0 0 180 210"><rect x="14" y="22" width="152" height="78" rx="14" fill="${body}"/><rect x="14" y="88" width="152" height="12" fill="${trim}"/>
-    <circle cx="44" cy="50" r="13" fill="#f4f0e8" stroke="${trim}" stroke-width="3"/><path d="M44 50 l7 -6" stroke="#333" stroke-width="2"/>
-    <rect x="70" y="38" width="40" height="18" rx="4" fill="#0d1a14"/><text id="mTime" x="90" y="51" text-anchor="middle" font-size="11" fill="#9ff0c4" font-weight="800" font-family="Baloo 2, sans-serif">0.0</text>
-    ${t === 1 || t === 3 ? '<rect x="124" y="38" width="30" height="18" rx="4" fill="#0d1a14"/>' : ''}
-    ${lever}
-    <rect x="76" y="100" width="28" height="14" rx="3" fill="#8a8f96"/>
-    <g id="pfG" opacity="${pf.dose > 0 || brew ? 1 : 0.25}"><rect x="66" y="114" width="48" height="12" rx="5" fill="#2b2b2e"/><rect x="114" y="116" width="40" height="8" rx="4" fill="#3a2116"/>
-    ${tier('portafilter') ? '' : '<path d="M84 126v6M96 126v6" stroke="#2b2b2e" stroke-width="4"/>'}</g>
-    <g id="stream" opacity="${brew ? 1 : 0}"><path class="stream" d="M86 132 V${200 - (d && d.cup ? CUPS[d.cup].h * 44 + 6 : 40)} M94 132 V${200 - (d && d.cup ? CUPS[d.cup].h * 44 + 6 : 40)}" stroke="#6b3d20" stroke-width="2.4" stroke-dasharray="6 3"/></g>
-    <rect x="10" y="196" width="160" height="10" rx="3" fill="#555"/><rect x="24" y="190" width="132" height="6" fill="#777"/>
-    <path d="M150 100 q10 30 0 60" stroke="#aab" stroke-width="4" fill="none"/>
-    <g transform="translate(58,${196 - 72}) scale(1)" id="mCup">${d && d.cup ? cupSVG(d.cup, d).replace('<svg viewBox="0 0 64 72">', '<svg viewBox="0 0 64 72" width="64" height="72">') : ''}</g></svg>`;
-}
-function stBrew(P, g, d) {
+function stBrew(P, g) {
   const T = shotTarget(g), scaleT = tier('scale'), lever = tier('machine') === 2;
-  P.innerHTML = `<div class="st"><div class="art-box" id="machBox">${machineSVG(d)}</div><div class="ctl">
-    <div class="readout"><div><small>Time</small><span id="bTime">0.0 s</span></div><div><small>Weight</small><span id="bWt">0 g</span></div></div>
-    <div><span class="lbl">Shot weight · target ${T.yield.join('–')} g</span>${meter('yM', 70, scaleT >= 1 || S.settings.coach ? T.yield : null)}</div>
-    <button class="big ${brew ? 'red' : ''}" id="brewBtn">${brew ? (lever ? 'Release lever' : 'Stop shot') : (lever ? 'Pull the lever' : 'Start shot')}</button>
-    <button class="big warm" id="waterBtn">Hold for hot water</button>
-    <p class="note" id="bNote"></p></div></div>`;
+  P.innerHTML = `<div class="ctl">${readout([['Time', 'bTime', '0.0 s'], ['Weight', 'bWt', '0 g'], ['Target', '', T.yield.join('–') + ' g']])}
+    ${meter('yM', 70, scaleT >= 1 || coachOn() ? T.yield : null)}
+    <div class="pair"><button class="big ${brew ? 'red' : ''}" id="brewBtn">${brew ? (lever ? 'Release lever' : 'Stop shot') : (lever ? 'Pull lever' : 'Start shot')}</button>
+    <button class="big warm" id="waterBtn">Hold: hot water</button></div>
+    <p class="note" id="bNote"></p></div>`;
   $('brewBtn').onclick = () => { SFX.init(); startBrew(); };
   holdBtn($('waterBtn'), startWater, stopWater);
-  let n = 0;
   live = () => {
-    const g = active(), d = g && g.drink;
-    const b = brew, t = b ? b.t : (d && d.shot ? d.shot.time : 0), y = b ? b.yield + b.add : (d && d.shot ? d.shot.yield : 0);
+    const g = active(), d = g && g.drink, b = brew;
+    const t = b ? b.t : (d && d.shot ? d.shot.time : 0), y = b ? b.yield + b.add : (d && d.shot ? d.shot.yield : 0);
     $('bTime').textContent = fmt1(t) + ' s'; $('bWt').textContent = (scaleT ? fmt1(y) : Math.round(y)) + ' g';
-    const mt = $('mTime'); if (mt) mt.textContent = fmt1(t);
     setMeter('yM', y, 70, (scaleT ? fmt1(y) : Math.round(y)) + ' g', y >= T.yield[0] && y <= T.yield[1] ? '#2aa392' : y > T.yield[1] ? '#e2564a' : '#c98a4b');
-    $('bNote').textContent = b ? (b.t < b.pre ? 'Pre-infusion…' : b.channel ? 'Watery and uneven flow' : 'Honey-like flow') :
-      (d && d.water ? `Hot water: ${Math.round(d.water)} ml` : pf.used ? 'Shot done. Knock out the puck at the grinder for the next one.' : !pf.dose ? 'The portafilter is empty.' : !pf.tamped ? 'Not tamped yet.' : 'Ready to brew.');
-    if (++n % 6 === 0) { const mc = $('mCup'); if (mc && d && d.cup) mc.innerHTML = cupSVG(d.cup, d).replace('<svg viewBox="0 0 64 72">', '<svg viewBox="0 0 64 72" width="64" height="72">'); }
+    $('bNote').textContent = b ? (b.t < b.pre ? 'Pre-infusion: water soaks the puck…' : b.channel ? 'Watery, uneven flow' : 'Honey-like flow') :
+      (d && d.water ? `Hot water in the cup: ${Math.round(d.water)} ml. ` : '') + (pf.used ? 'Shot done.' : !pf.dose ? 'The portafilter is empty.' : !pf.tamped ? 'Not tamped yet.' : 'Ready to brew.');
   };
-}
-function pitcherSVG() {
-  return `<svg viewBox="0 0 160 200"><path d="M40 40 h70 l14 -10 l-6 18 l4 120 q0 10 -10 10 h-72 q-10 0 -10 -10 l4 -118z" fill="#d6dbe0" stroke="#9aa3ab" stroke-width="2"/>
-    <path d="M38 70 q-22 4 -20 34 q2 24 22 28" stroke="#9aa3ab" stroke-width="7" fill="none"/>
-    <clipPath id="pClip"><path d="M44 44 h66 l4 122 q0 8 -8 8 h-64 q-8 0 -8 -8z"/></clipPath>
-    <g clip-path="url(#pClip)"><rect id="pMilk" x="30" y="174" width="100" height="0" fill="#fbf7ef"/><rect id="pFoam" x="30" y="174" width="100" height="0" fill="#fffdf8" opacity=".9"/></g>
-    <g id="wand" opacity="0"><path d="M100 0 v${'120'}" stroke="#8a8f96" stroke-width="5"/><g fill="#fff"><circle class="steamPuff" cx="92" cy="30" r="6"/><circle class="steamPuff" cx="108" cy="24" r="5" style="animation-delay:.4s"/></g></g>
-    <text id="pTemp" x="80" y="196" text-anchor="middle" font-size="12" fill="#f7efe2" font-weight="800"></text></svg>`;
 }
 function stMilk(P, g) {
   const milkTypes = Object.keys(MILKS).filter(k => k === 'whole' || k === 'skim' || (k === 'half' ? S.lvl >= 9 : S.lvl >= 2));
-  if (g && g.spec.milk && pitcher.ml === 0 && milkTypes.includes(g.spec.milkType) && !pouringMilk) milkChoice = g.spec.milkType;
+  if (g && g.spec.milk && pitcher.ml === 0 && milkTypes.includes(g.spec.milkType) && !pouringMilk && mode() === 'easy') milkChoice = g.spec.milkType;
   if (!milkTypes.includes(milkChoice)) milkChoice = 'whole';
-  const g2 = active(), F = g2 && g2.spec.milk && !g2.spec.cold ? FOAMS[g2.spec.foam].range : null, Tm = g2 && g2.spec.milk && !g2.spec.cold ? g2.spec.temp : null;
+  const sp = g && g.spec.milk ? g.spec : null, F = sp && !sp.cold ? FOAMS[sp.foam].range : null, Tm = sp && !sp.cold ? sp.temp : null;
   const cap = tier('pitcher') === 2 ? 600 : 350;
-  P.innerHTML = `<div class="row" style="margin-bottom:8px">${milkTypes.map(k => `<button class="chip${k === milkChoice ? ' on' : ''}" data-milk="${k}"><span class="dot" style="background:${MILKS[k].color}"></span>${MILKS[k].name}</button>`).join('')}</div>
-    <div class="st"><div class="art-box">${pitcherSVG()}</div><div class="ctl">
-    <div><span class="lbl">In pitcher${g2 && g2.spec.milk ? ` · target ${g2.spec.milk} ml` : ''}</span>${meter('mlM', cap, g2 && g2.spec.milk ? [g2.spec.milk * 0.88, g2.spec.milk * 1.12] : null)}</div>
+  P.innerHTML = `<div class="chiprow">${milkTypes.map(k => `<button class="chip${k === milkChoice ? ' on' : ''}" data-milk="${k}"><span class="dot" style="background:${MILKS[k].color}"></span>${MILKS[k].name}</button>`).join('')}</div>
+    <div class="ctl"><div><span class="lbl">In the pitcher${sp ? ` · target ${sp.milk} ml` : ''}</span>${meter('mlM', cap, sp ? [sp.milk * 0.88, sp.milk * 1.12] : null)}</div>
     <button class="big warm" id="pourBtn">Hold to pour milk</button>
-    <div class="row"><button class="chip${wandMode === 'stretch' ? ' on' : ''}" data-wand="stretch">Stretch: tip at surface</button><button class="chip${wandMode === 'texture' ? ' on' : ''}" data-wand="texture">Texture: tip deeper</button></div>
-    <div><span class="lbl">Foam growth</span>${meter('foamM', 70, F)}</div>
-    <div><span class="lbl">Temperature</span>${meter('tempM', 85, Tm)}</div>
+    <div class="seg"><button class="chip${wandMode === 'stretch' ? ' on' : ''}" data-wand="stretch">Stretch (adds foam)</button><button class="chip${wandMode === 'texture' ? ' on' : ''}" data-wand="texture">Texture (heats, silky)</button></div>
+    <div class="pair"><div><span class="lbl">Foam</span>${meter('foamM', 70, F)}</div><div><span class="lbl">Temperature</span>${meter('tempM', 85, Tm)}</div></div>
     <button class="big" id="steamBtn">Hold to steam</button>
-    <div class="row"><button class="big" style="flex:1;width:auto" id="toCupBtn">Pour into cup</button><button class="big red" style="flex:0 0 auto;width:auto" id="dumpBtn">Dump</button></div>
-    </div></div>`;
+    <div class="pair"><button class="big" id="toCupBtn">Pour into cup</button><button class="big red" id="dumpBtn">Dump pitcher</button></div></div>`;
   P.querySelectorAll('[data-milk]').forEach(b => b.onclick = () => { milkChoice = b.dataset.milk; SFX.play('tap'); renderStation(); });
   P.querySelectorAll('[data-wand]').forEach(b => b.onclick = () => { wandMode = b.dataset.wand; SFX.play('tap'); P.querySelectorAll('[data-wand]').forEach(x => x.classList.toggle('on', x === b)); });
   holdBtn($('pourBtn'), startMilkPour, stopMilkPour);
@@ -973,16 +1114,10 @@ function stMilk(P, g) {
   $('toCupBtn').onclick = () => { if (pourMilk(false)) renderStation(); };
   $('dumpBtn').onclick = () => { dumpPitcher(); };
   live = () => {
-    const pm = $('pMilk'), pfm = $('pFoam');
-    const mh = pitcher.ml / cap * 128, fh = pitcher.ml * pitcher.foam / 100 / cap * 128;
-    if (pm) { pm.setAttribute('y', 174 - mh); pm.setAttribute('height', mh); pm.setAttribute('fill', pitcher.type ? MILKS[pitcher.type].color : '#fbf7ef'); }
-    if (pfm) { pfm.setAttribute('y', 174 - mh - fh); pfm.setAttribute('height', fh); }
-    const w = $('wand'); if (w) w.setAttribute('opacity', steaming ? 1 : 0);
-    const exact = tier('thermo') >= 1, tl = exact ? Math.round(pitcher.temp) + ' °C' : tempWord(pitcher.temp);
-    const pt = $('pTemp'); if (pt) pt.textContent = pitcher.ml ? tl : 'Empty';
+    const exact = tier('thermo') >= 1;
     setMeter('mlM', pitcher.ml, cap, Math.round(pitcher.ml) + ' ml' + (pitcher.type ? ' ' + MILKS[pitcher.type].name.toLowerCase() : ''));
-    setMeter('foamM', pitcher.foam, 70, Math.round(pitcher.foam) + '%' + (pitcher.foam > 8 ? (pitcher.silky >= 0.5 ? ' · silky' : ' · bubbly') : ''), '#f0e4cf');
-    setMeter('tempM', pitcher.temp, 85, exact ? Math.round(pitcher.temp) + ' °C' : tempWord(pitcher.temp), pitcher.temp > 72 ? '#e2564a' : pitcher.temp > 50 ? '#e08a3a' : '#7fb7d8');
+    setMeter('foamM', pitcher.foam, 70, Math.round(pitcher.foam) + '%' + (pitcher.foam > 8 ? (pitcher.silky >= 0.5 ? ' silky' : ' bubbly') : ''), '#f0e4cf');
+    setMeter('tempM', pitcher.temp, 85, exact || coachOn() ? Math.round(pitcher.temp) + ' °C' : tempWord(pitcher.temp), pitcher.temp > 72 ? '#e2564a' : pitcher.temp > 50 ? '#e08a3a' : '#7fb7d8');
   };
 }
 function stExtras(P, g, d) {
@@ -1054,7 +1189,7 @@ function stArt(P, g, d) {
     silky: pitcher.silky, foam: pitcher.foam, pouring: false, holdBase: false, pt: null, lastPt: null, h: null };
   P.innerHTML = `<div class="row" style="margin-bottom:8px">${pats.map(k => `<button class="chip${k === art.pattern ? ' on' : ''}" data-pat="${k}">${LATTE_ART[k].name}</button>`).join('')}</div>
     <canvas id="artCv" width="600" height="600"></canvas>
-    <div style="margin:8px 0"><span class="lbl">Milk left in the pitcher</span>${meter('artM', 100, S.settings.coach ? [35, 55] : null)}</div>
+    <div style="margin:8px 0"><span class="lbl">Milk left in the pitcher</span>${meter('artM', 100, coachOn() ? [35, 55] : null)}</div>
     <div class="row"><button class="big warm" style="flex:1;width:auto" id="baseBtn">Hold: base pour</button><button class="big" style="flex:1;width:auto" id="finBtn">Finish pour</button></div>`;
   P.querySelectorAll('[data-pat]').forEach(b => b.onclick = () => { if (art.drawn > 0) { toast('Already drawing this one'); return; } art.pattern = b.dataset.pat; renderStation(); });
   holdBtn($('baseBtn'), () => { art.holdBase = true; art.h = SFX.loop('pour'); }, () => { art.holdBase = false; if (art.h) { art.h.stop(); art.h = null; } });
@@ -1099,7 +1234,7 @@ function drawArt() {
   c.save(); c.beginPath(); c.arc(R, R, SR, 0, 7); c.clip();
   c.fillStyle = 'rgba(70,35,15,.25)'; for (let i = 0; i < 60; i++) { const a = i * 2.4, rr = (i * 37 % 100) / 100 * SR; c.beginPath(); c.arc(R + Math.cos(a) * rr, R + Math.sin(a) * rr, 2.5, 0, 7); c.fill(); }
   const pat = PATTERNS[art.pattern];
-  if (pat && S.settings.coach) {
+  if (pat && coachOn()) {
     c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 3; c.setLineDash([10, 8]);
     for (const p of pat) { c.beginPath();
       if (p.c) c.arc(R + p.c[0] * SR, R + p.c[1] * SR, p.c[2] * SR, 0, 7);
@@ -1149,11 +1284,12 @@ function openHome() {
       <div class="goalbar"><i style="width:${pct}%"></i></div></div>${heroCup()}</div>
     <div class="res"><div><b>${S.coins}</b><span>coins</span></div><div><b>${S.rep.toFixed(1)}</b><span>café rating</span></div><div><b>${S.stats.served}</b><span>drinks served</span></div></div>
     ${G.running && !G.practice ? '<button class="big" id="resumeBtn">Back to the bar</button>' : '<button class="big" id="openBtn">Open the café</button>'}
+    <h3>Difficulty</h3>${modePicker()}
     <h3>Quests</h3><div class="list">${S.quests.map(questCard).join('')}</div>
     <div class="row" style="margin-top:14px"><button class="big warm" style="flex:1;width:auto" id="recBtn">Recipe book</button><button class="big warm" style="flex:1;width:auto" id="shopBtn">Upgrades</button></div>`, false);
   if ($('openBtn')) $('openBtn').onclick = startShift;
   if ($('resumeBtn')) $('resumeBtn').onclick = closeSheet;
-  $('recBtn').onclick = openRecipes; $('shopBtn').onclick = openShop;
+  $('recBtn').onclick = openRecipes; $('shopBtn').onclick = openShop; bindModePicker(openHome);
   if (!S.welcomed) welcome();
 }
 function welcome() {
@@ -1162,13 +1298,19 @@ function welcome() {
     <p>Guests line up at the counter with their orders. Make each drink the way a real barista would, then ring the bell to serve.</p>
     <ul class="checks">
       <li class="g"><i>1</i><span>Tap a guest or ticket<small>Their order shows above the stations.</small></span></li>
-      <li class="g"><i>2</i><span>Work the stations along the bottom<small>Cup, grind, tamp, brew, milk, extras, latte art. The green dot points to the next step.</small></span></li>
+      <li class="g"><i>2</i><span>Follow the glow<small>The button to press next glows gold, and the hint bar tells you what to do and when to let go. Your whole bar is on screen: grinder, tamp, machine, pitcher and syrups.</small></span></li>
       <li class="g"><i>3</i><span>Ring the bell to serve<small>Quality, speed and art earn coins, tips and XP. Walkouts and bad drinks cost XP, and you can drop a level.</small></span></li>
       <li class="g"><i>4</i><span>Upgrade your gear<small>Better grinders, tampers, scales, pitchers and machines make you faster and more precise.</small></span></li>
     </ul>
-    <p class="note">Coach hints are on. Turn them off in Settings for 15% more points and coins.</p>
+    <p class="note">You start in Easy mode. Switch to Barista or Pro on the home screen when you're ready.</p>
     <button class="big" id="wOk">Let's brew</button>`, false);
   $('wOk').onclick = openHome;
+}
+function modePicker() {
+  return `<div class="list">${Object.entries(MODES).map(([k, m]) => `<button class="toggle${mode() === k ? ' on' : ''}" data-mode="${k}"><span><b>${m.name}</b><br><small class="note">${m.text}</small></span><span class="sw"></span></button>`).join('')}</div>`;
+}
+function bindModePicker(reopen) {
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.settings.mode = b.dataset.mode; save(); reopen(); renderStation(); renderRail(); hintKey = ''; });
 }
 function questCard(q) { return `<div class="card"><b>${q.text}</b><span class="pill">+${q.coins}</span><div class="sub"><div class="goalbar"><i style="width:${Math.min(100, q.prog / q.need * 100)}%;background:var(--teal)"></i></div>${Math.min(q.prog, q.need)} / ${q.need} · ${q.xp} XP</div></div>`; }
 function openQuests() {
@@ -1227,14 +1369,14 @@ let resetArmed = false;
 function openSettings() {
   const st = S.settings;
   openSheet(`<h2>Settings</h2>
-    <button class="toggle${st.coach ? ' on' : ''}" id="coachT"><span>Coach hints and target zones<br><small class="note">Off: 15% more points and coins</small></span><span class="sw"></span></button>
+    <h3>Difficulty</h3>${modePicker()}
     <h3>Sound</h3>
     <div class="setrow"><span>Music</span><input type="range" id="vMusic" min="0" max="1" step="0.05" value="${st.music}"></div>
     <div class="setrow"><span>Café ambience</span><input type="range" id="vAmb" min="0" max="1" step="0.05" value="${st.amb}"></div>
     <div class="setrow"><span>Machines</span><input type="range" id="vSfx" min="0" max="1" step="0.05" value="${st.sfx}"></div>
     <p class="note">All sounds are made live in your browser: the grinder, pump, steam wand, bell, café chatter and the jazz.</p>
     <h3>Progress</h3><button class="big red" id="resetBtn">Reset all progress</button>`, false);
-  $('coachT').onclick = () => { st.coach = !st.coach; save(); openSettings(); renderStation(); renderRail(); };
+  bindModePicker(openSettings);
   const vol = (id, k) => $(id).oninput = e => { st[k] = +e.target.value; SFX.setVol(k, st[k]); save(); };
   vol('vMusic', 'music'); vol('vAmb', 'amb'); vol('vSfx', 'sfx');
   $('resetBtn').onclick = () => {
@@ -1277,6 +1419,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
 $('sheetClose').onclick = () => closeSheet();
 $('soundBtn').onclick = () => { S.settings.muted = !S.settings.muted; SFX.mute(S.settings.muted); save(); updateTop(); };
 $('bellBtn').onclick = serve;
+$('whyBtn').onclick = () => { whyOpen = !whyOpen; $('whyBtn').textContent = whyOpen ? 'Hide' : 'Why?'; $('coach').innerHTML = whyOpen ? coachText() : ''; };
 let trashArmed = 0;
 $('trashBtn').onclick = () => { const g = active(); if (!g) return;
   if (Date.now() - trashArmed > 2500) { trashArmed = Date.now(); toast('Tap the bin again to start this drink over'); return; } trashArmed = 0; if (brew && brew.drink === g.drink) stopBrew(); g.drink = newDrink(); art = null; SFX.play('dump'); renderDrinkBar(); renderStation(); renderRail(); };
@@ -1287,5 +1430,5 @@ openHome();
 requestAnimationFrame(frame);
 
 // Test hooks (used by automated checks)
-window.__bc = { S, G, pf, pitcher, evaluate, specFor, idealDrink, spawnGuest, serve, startShift, tick, addXp, get art() { return art; }, artScore, PATTERNS };
+window.__bc = { nextAction: () => nextAction(), get S() { return S; }, G, pf, pitcher, evaluate, specFor, idealDrink, spawnGuest, serve, startShift, tick, addXp, get art() { return art; }, artScore, PATTERNS };
 }
