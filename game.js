@@ -120,9 +120,11 @@ function selectGuest(id) {
 }
 function removeGuest(g, how) {
   g.state = 'leaving'; g.left = how;
-  if (G.activeId === g.id) { G.activeId = null; const next = G.guests.find(x => x.state === 'waiting'); if (next) G.activeId = next.id; }
+  const wasActive = G.activeId === g.id;
+  if (wasActive) { G.activeId = null; const next = G.guests.find(x => x.state === 'waiting'); if (next) G.activeId = next.id; }
   if (brew && brew.guest === g) brew.guest = null;
-  renderScene(); renderTickets(); renderDrinkBar(); renderStation(); renderRail();
+  renderScene(); renderTickets();
+  if (wasActive) { renderDrinkBar(); renderStation(); renderRail(); }
   setTimeout(() => { G.guests = G.guests.filter(x => x !== g); renderScene(); }, 1000);
 }
 function isRush() { const f = G.t / G.dur; return G.running && !G.practice && f > 0.35 && f < 0.65; }
@@ -278,7 +280,7 @@ function showResult(g, ev, r) {
     ${checkList(ev.items)}
     <button class="big" id="resOk">${G.practice ? 'Back to recipes' : 'Next guest'}</button>`, true);
   $('resOk').onclick = () => { closeSheet(); if (G.practice) { G.practice = false; G.running = false; openRecipes(); } };
-  if (!G.practice) resultTimer = setTimeout(() => { if ($('resOk')) closeSheet(); }, 6500);
+  if (!G.practice) resultTimer = setTimeout(() => { if ($('resOk')) closeSheet(); }, 4500);
 }
 
 // ---------------- XP, levels, quests ----------------
@@ -644,7 +646,7 @@ function idealDrink(s) {
 const MOUTHS = ['M-5 -50 q5 -4 10 0', 'M-4.5 -51 h9', 'M-5.5 -52 q5.5 5 11 0'];
 function guestSVG(g) {
   const L = g.look, x = slotX(g.slot), leaving = g.state === 'leaving';
-  const tx = g.state === 'walking' && !g.placed ? -60 : leaving ? 470 : x;
+  const tx = g.state === 'walking' && !g.placed ? -60 : leaving && g.gone ? 470 : x;
   const hairs = [
     `<path d="M-17 -62 q0 -19 17 -19 q17 0 17 19 q-6 -9 -17 -9 q-11 0 -17 9z" fill="${L.hair}"/>`,
     `<path d="M-17 -60 q0 -21 17 -21 q17 0 17 21 q-5 -10 -17 -10 q-12 0 -17 10z" fill="${L.hair}"/><circle cx="0" cy="-84" r="8" fill="${L.hair}"/>`,
@@ -710,6 +712,9 @@ function renderScene() {
   G.guests.forEach(g => { if (g.state === 'walking' && g.rendered) g.placed = true; g.rendered = true; });
   $('scene').innerHTML = `<svg class="room" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice">${sceneStatic()}<g id="guests">${G.guests.map(guestSVG).join('')}</g>${sceneFront()}</svg>`;
   // trigger the walk-in transition on next frame
+  const goers = G.guests.filter(g => g.state === 'leaving' && !g.gone);
+  if (goers.length) requestAnimationFrame(() => requestAnimationFrame(() => goers.forEach(g => {
+    g.gone = true; const el = document.querySelector(`[data-gid="${g.id}"]`); if (el) el.style.transform = 'translate(470px,150px)'; })));
   const walking = G.guests.filter(g => g.state === 'walking' && !g.placed);
   if (walking.length) requestAnimationFrame(() => requestAnimationFrame(() => walking.forEach(g => {
     g.placed = true; const el = document.querySelector(`[data-gid="${g.id}"]`); if (el) el.style.transform = `translate(${slotX(g.slot)}px,150px)`; })));
@@ -720,13 +725,14 @@ function renderTickets() {
   const list = G.guests.filter(g => g.state !== 'leaving');
   $('tickets').innerHTML = list.length ? list.map(g => `<button class="ticket${g.id === G.activeId ? ' active' : ''}" data-tid="${g.id}">
     <span class="who">${g.name}${g.type !== 'regular' ? ' · ' + GUEST_TYPES[g.type].name : ''}</span><b>${g.spec.name}</b><small>${g.spec.mods.join(', ') || CUPS[g.spec.cup].size + ' ' + CUPS[g.spec.cup].name.toLowerCase()}</small><span class="pat"></span></button>`).join('')
-    : `<span class="empty">${G.running ? 'Waiting for guests…' : 'The café is closed. Open the menu to start a shift.'}</span>`;
+    : G.running ? '<span class="empty">Waiting for guests…</span>' : '<button class="big" id="openInline" style="width:auto;min-height:48px;font-size:16px">Open the café</button>';
   document.querySelectorAll('.ticket').forEach(el => el.onclick = () => selectGuest(+el.dataset.tid));
+  if ($('openInline')) $('openInline').onclick = startShift;
 }
 function renderDrinkBar() {
   const g = active();
   $('orderName').textContent = g ? g.spec.name : 'No order selected';
-  $('orderMods').textContent = g ? (g.spec.mods.join(' · ') || 'Classic recipe') : (G.running ? 'Tap a guest or ticket to start' : 'Open the menu to start a shift');
+  $('orderMods').textContent = g ? (g.spec.mods.join(' · ') || 'Classic recipe') : (G.running ? 'Tap a guest or ticket to start' : 'The café is closed');
   $('bellBtn').disabled = !g;
   renderCupMini();
 }
@@ -751,6 +757,9 @@ function renderRail() {
   $('bellBtn').style.animation = nx === 'serve' ? 'pulse .6s infinite alternate' : '';
 }
 function renderRailBusy() {
+  const nx = S.settings.coach ? nextStep() : null;
+  document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('next', b.dataset.st === nx));
+  $('bellBtn').style.animation = nx === 'serve' ? 'pulse .6s infinite alternate' : '';
   const busy = { brew: !!brew, milk: !!steaming, grind: !!grinding };
   document.querySelectorAll('#rail button').forEach(b => b.classList.toggle('busy', !!busy[b.dataset.st] && b.dataset.st !== station));
 }
@@ -1123,10 +1132,13 @@ function finishArt() {
 
 // ---------------- Sheets ----------------
 function openSheet(html, modal) {
-  $('sheetBody').innerHTML = html; $('sheet').hidden = false; $('sheet').dataset.modal = modal ? '1' : '';
+  $('sheetBody').innerHTML = html; $('sheet').hidden = false; $('sheet').style.display = 'flex'; $('sheet').dataset.modal = modal ? '1' : '';
   $('sheetBox').scrollTop = 0;
 }
-function closeSheet() { $('sheet').hidden = true; clearTimeout(resultTimer); }
+function closeSheet() {
+  $('sheet').hidden = true; $('sheet').style.display = 'none'; clearTimeout(resultTimer);
+  if (G.practice && !G.guests.some(g => g.state !== 'leaving')) { G.practice = false; G.running = false; renderAll(); }
+}
 function heroCup() { const s = specFor(DRINK.cappuccino, 20, false), d = idealDrink(s); return cupSVG('cap', d); }
 function openHome() {
   fillQuests();
@@ -1245,18 +1257,29 @@ function startAudio() {
   SFX.mute(S.settings.muted);
   if (!audioStarted) { audioStarted = true; SFX.ambience(true); SFX.music(true); }
 }
-document.addEventListener('pointerdown', () => startAudio(), { once: false, capture: true });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { stopHoldsOnSwitch(); if (steaming) stopSteam(); } });
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) document.addEventListener(ev, () => startAudio(), { capture: true, passive: true });
+function releaseHolds() {
+  if (grinding && !grinding.auto) stopGrind(); if (tamping) stopTamp(); stopMilkPour(); stopWater(); if (steaming) stopSteam();
+  if (art) { art.pouring = false; art.holdBase = false; if (art.h) { art.h.stop(); art.h = null; } }
+  document.querySelectorAll('.held').forEach(b => b.classList.remove('held'));
+}
+// Safety net: a finger lifted anywhere ends every press-and-hold, so nothing keeps running by mistake.
+document.addEventListener('pointerup', () => setTimeout(() => { if (!document.querySelector('.held') && !(art && art.pouring)) releaseHolds(); }, 0), true);
+document.addEventListener('pointercancel', releaseHolds, true);
+window.addEventListener('blur', releaseHolds);
+document.addEventListener('visibilitychange', () => { if (document.hidden) { releaseHolds(); SFX.pause(); } else SFX.resume(); });
 $('menuBtn').onclick = () => { $('drawer').hidden = false; };
 $('drawerBg').onclick = () => { $('drawer').hidden = true; };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
   $('drawer').hidden = true;
   ({ home: openHome, recipes: openRecipes, shop: openShop, quests: openQuests, settings: openSettings })[b.dataset.go]();
 });
-$('sheetClose').onclick = () => { if (!G.running && !G.ended && $('sheet').dataset.modal !== '1') { closeSheet(); return; } closeSheet(); };
+$('sheetClose').onclick = () => closeSheet();
 $('soundBtn').onclick = () => { S.settings.muted = !S.settings.muted; SFX.mute(S.settings.muted); save(); updateTop(); };
 $('bellBtn').onclick = serve;
-$('trashBtn').onclick = () => { const g = active(); if (!g) return; if (brew && brew.drink === g.drink) stopBrew(); g.drink = newDrink(); art = null; SFX.play('dump'); renderDrinkBar(); renderStation(); renderRail(); };
+let trashArmed = 0;
+$('trashBtn').onclick = () => { const g = active(); if (!g) return;
+  if (Date.now() - trashArmed > 2500) { trashArmed = Date.now(); toast('Tap the bin again to start this drink over'); return; } trashArmed = 0; if (brew && brew.drink === g.drink) stopBrew(); g.drink = newDrink(); art = null; SFX.play('dump'); renderDrinkBar(); renderStation(); renderRail(); };
 
 fillQuests();
 renderAll();

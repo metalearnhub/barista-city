@@ -74,6 +74,7 @@ svg{display:block}
 #bellBtn[disabled]{opacity:.45}
 #coach{font-size:14px;line-height:1.35;padding:6px 12px;background:rgba(42,163,146,.16);color:#bff0e6;border-bottom:1px solid var(--line)}
 #coach:empty{display:none}
+#coach{max-height:4.3em;overflow-y:auto}
 #coach b{color:#fff}
 #panel{flex:1;overflow-y:auto;padding:10px 12px 14px;position:relative;min-height:0;overscroll-behavior:contain}
 #rail{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:#1a0f0a;padding:4px 4px 6px;flex:none}
