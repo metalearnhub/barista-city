@@ -141,8 +141,17 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 
 
 /* ===== v11: hands-on bar ===== */
-#scene{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#5c3520}
-#scene svg#room{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none}
+#scene{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:#5c3520;display:flex;flex-direction:column;touch-action:none}
+#gstrip{flex:none;width:100%;height:auto;max-height:118px;display:block;touch-action:none;background:#e7cfaa}
+#sceneWrap{position:relative;flex:1 1 auto;min-height:0;overflow:hidden}
+#scene svg#room{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.camBtn{position:absolute;right:6px;display:flex;align-items:center;gap:2px;background:rgba(26,15,10,.78);color:#fff;border-radius:22px;padding:6px 10px 6px 8px;font-weight:800;font-size:13px;min-height:44px;z-index:3;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.camBtn svg{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#camUp{top:6px}#camDown{bottom:6px}
+.camBtn.off{opacity:0;pointer-events:none}
+.pickring{fill:rgba(42,163,146,.25);stroke:#7fe0cf;stroke-width:3;animation:eqPulse .5s ease-in-out infinite alternate}
+.gtarget{fill:rgba(42,163,146,.18);stroke:#2aa392;stroke-width:3;stroke-dasharray:6 4}
+.gover{fill:rgba(242,182,50,.35);stroke:#f2b632;stroke-width:4}
 #tray{flex:none;background:var(--panel);position:relative}
 #hint{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;background:#1f3d38;color:#dff7f1;font-weight:800;font-size:15px;line-height:1.25;min-height:52px}
 #hintIco{flex:none;width:26px;height:26px;border-radius:50%;background:var(--gold);display:grid;place-items:center;animation:hintBob 1s ease-in-out infinite}
@@ -165,8 +174,8 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 .glow{animation:glowPulse 1s ease-in-out infinite alternate!important}
 @keyframes glowPulse{from{box-shadow:0 0 0 0 rgba(242,182,50,.0),0 0 8px 2px rgba(242,182,50,.55)}to{box-shadow:0 0 0 4px rgba(242,182,50,.35),0 0 22px 8px rgba(242,182,50,.85)}}
 /* scene art */
-.lbl{font:800 10.5px var(--font);fill:#f3dfc0}
-.lbl2{font:700 9.5px var(--font);fill:#e8d0ac}
+.lbl{font:800 12px var(--font);fill:#f3dfc0}
+.lbl2{font:700 11.5px var(--font);fill:#e8d0ac}
 .target{fill:rgba(42,163,146,.18);stroke:#7fe0cf;stroke-width:2;stroke-dasharray:4 3}
 .target.over{fill:rgba(242,182,50,.35);stroke:#f2b632;stroke-width:3;stroke-dasharray:none}
 .hintglow{fill:rgba(242,182,50,.22);stroke:#f2b632;stroke-width:3;animation:eqPulse .7s ease-in-out infinite alternate}
