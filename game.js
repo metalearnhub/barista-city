@@ -421,26 +421,38 @@ function hearts(x, y, h) {
 }
 
 // =====================================================================
-// The bar, hands on. A tall bar you slide up and down: the espresso bar
-// on top, your build counter below. Drag items, or tap one to pick it up
-// and tap where it goes.
+// The bar, hands on. The whole bar on one screen: grinder, machine, wands
+// on top, your counter below, add-ins in pop-up drawers. Drag items, or
+// tap one to pick it up and tap where it goes.
 // =====================================================================
-const VW = 400, WH = 1262;
-const groupXs = () => ({ 1: [276], 2: [248, 306], 3: [236, 276, 316] }[groupCount()]);
-const wandXs = () => wandCount() === 2 ? [354, 386] : [370];
+const VW = 400, WH = 600;
+const groupXs = () => ({ 1: [248], 2: [222, 280], 3: [210, 252, 294] }[groupCount()]);
+const wandXs = () => wandCount() === 2 ? [352, 384] : [366];
 const pitcherCount = () => Math.max(wandCount(), tier('pitcher') >= 2 ? 2 : 1);
-const GRIND = [62, 362], TAMP = [150, 414], WATER = [204, 418], TRAY_Y = 418, GROUP_Y = 318, BREW_Y = 262;
-const SLOTS = [56, 152, 248, 344], SLOT_Y = 646;
-const stackX = i => 36 + i * 65.6, STACK_Y = 506;
+const GRIND = [52, 244], TAMP = [122, 296], WATER = [178, 292], TRAY_Y = 292, GROUP_Y = 198, BREW_Y = 146;
+const SLOTS = [56, 152, 248, 344], SLOT_Y = 498;
+const stackX = i => 36 + i * 65.6, STACK_Y = 386;
 const unlockedSyrups = () => Object.keys(SYRUPS).filter(k => SYRUPS[k].lvl <= S.lvl);
 const unlockedTops = () => Object.keys(TOPPINGS).filter(k => TOPPINGS[k].lvl <= S.lvl);
 const unlockedMilks = () => Object.keys(MILKS).filter(k => k === 'whole' || k === 'skim' || (k === 'half' ? S.lvl >= 9 : S.lvl >= 2));
-const milkX = i => 28 + i * 46, MILK_Y = 772, restX = i => [306, 362][i];
-const syrX = i => 44 + (i % 5) * 78, syrY = i => 900 + Math.floor(i / 5) * 106;
-const topX = i => 36 + i * 66, TOP_Y = 1128, ICE_X = 70, WHIP_X = 200, KNOCK = [330, 1250], ICECREAM_X = 36 + 5 * 66, KNOCK2 = [62, 428];
+const restX = i => pitcherCount() === 1 ? 336 : [312, 366][i], REST_Y = 594;
+const KNOCK = [50, 304];
+const DRAWERS = [
+  { k: 'milk', name: 'Milk', x: 40, items: () => unlockedMilks().map(k => 'milk:' + k), icon: (x, y) => `<path d="M${x - 10} ${y + 10} v-20 l5 -7 h10 l5 7 v20z" fill="#fbf7ef" stroke="#b9ad98"/><rect x="${x - 10}" y="${y - 6}" width="20" height="7" fill="#2aa392"/>` },
+  { k: 'syr', name: 'Syrups', x: 112, items: () => unlockedSyrups().map(k => 'syr:' + k), icon: (x, y) => `<rect x="${x - 9}" y="${y - 8}" width="18" height="20" rx="4" fill="#c9822f"/><rect x="${x - 2}" y="${y - 16}" width="4" height="8" fill="#ccc"/><rect x="${x - 2}" y="${y - 18}" width="10" height="3" fill="#ccc"/>` },
+  { k: 'top', name: 'Toppings', x: 184, items: () => unlockedTops().map(k => 'top:' + k), icon: (x, y) => `<rect x="${x - 9}" y="${y - 8}" width="18" height="20" rx="5" fill="#e8e8ee"/><rect x="${x - 9}" y="${y - 13}" width="18" height="7" rx="3" fill="#a0522d"/>` },
+  { k: 'extra', name: 'Extras', x: 256, items: () => ['ice', 'whip'].concat(S.lvl >= 11 ? ['icecream'] : []), icon: (x, y) => `<rect x="${x - 11}" y="${y - 6}" width="10" height="10" rx="2" fill="#dff1f7"/><rect x="${x + 1}" y="${y - 10}" width="10" height="10" rx="2" fill="#dff1f7"/><rect x="${x - 4}" y="${y + 3}" width="10" height="10" rx="2" fill="#dff1f7"/>` },
+];
+const drawerOf = it => { const k = it.split(':')[0]; return k === 'milk' ? 'milk' : k === 'syr' ? 'syr' : k === 'top' ? 'top' : ['ice', 'whip', 'icecream'].includes(k) ? 'extra' : null; };
+let drawer = null;
+function drawerCells(dk) {
+  const d = DRAWERS.find(x => x.k === dk), items = d.items(), n = items.length, cols = n <= 3 ? n : n <= 6 ? 3 : 5, rows = Math.ceil(n / cols);
+  const cw = 380 / cols, ch = Math.min(124, 236 / rows);
+  return items.map((it, i) => ({ it, x: 10 + cw * (i % cols) + cw / 2, y: 58 + ch * Math.floor(i / cols) + ch * 0.66, cw, ch }));
+}
 const SHORTLBL = { cocoa: ['Cocoa', 'powder'], cinnamon: ['Cinnamon'], nutmeg: ['Nutmeg'], drizzle: ['Caramel', 'drizzle'], shavings: ['Choc', 'shavings'],
   vanilla: ['Vanilla'], caramel: ['Caramel'], hazelnut: ['Hazelnut'], lavender: ['Lavender'], brownsugar: ['Brown', 'sugar'], pumpkin: ['Pumpkin', 'spice'],
-  choc: ['Chocolate', 'sauce'], white: ['White', 'chocolate'], condensed: ['Condensed', 'milk'], 'Half &amp; half': ['Half &amp;', 'half'] };
+  choc: ['Chocolate', 'sauce'], white: ['White', 'chocolate'], condensed: ['Condensed', 'milk'], 'Half &amp; half': ['Half &amp;', 'half'], 'Whipped cream': ['Whipped', 'cream'] };
 function itemLabel(k, x, y) { const L = SHORTLBL[k] || [k]; return L.map((w, j) => `<text class="ilbl" x="${x}" y="${y + j * 14}" text-anchor="middle">${w}</text>`).join(''); }
 
 // ---------------- World ----------------
@@ -465,7 +477,7 @@ function pfPos(p) {
   const L = p.loc;
   if (L.k === 'group') return [groupXs()[L.i], GROUP_Y + 10];
   if (L.k === 'grinder') return GRIND;
-  if (L.k === 'tamp') return [TAMP[0], TAMP[1] - 10];
+  if (L.k === 'tamp') return [TAMP[0], TAMP[1] - 6];
   return [0, 0];
 }
 function cupPos(c) {
@@ -475,9 +487,10 @@ function cupPos(c) {
   if (L.k === 'water') return WATER;
   return [0, 0];
 }
-const cupW = c => c.loc.k === 'slot' ? 70 : groupCount() === 3 ? 38 : 44;
-function pitPos(p) { return p.loc.k === 'wand' ? [wandXs()[p.loc.i], 414] : [restX(p.loc.i), MILK_Y]; }
-const pitScale = p => p.loc.k === 'wand' ? (wandCount() === 2 ? 0.8 : 1) : 1.25;
+const cupW = c => c.loc.k === 'slot' ? 60 : groupCount() === 3 ? 36 : 42;
+function pitPos(p) { return p.loc.k === 'wand' ? [wandXs()[p.loc.i], 286] : [restX(p.loc.i), REST_Y]; }
+const pitScale = p => p.loc.k === 'wand' ? (wandCount() === 2 ? 0.72 : 0.92) : 1.05;
+const pfScale = p => p.loc.k === 'group' && groupCount() === 3 ? 1.1 : 1.3;
 
 // ---------------- Drawing helpers ----------------
 const cupCache = new Map();
@@ -519,68 +532,44 @@ function bgSVG() {
   let s = `<defs><linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5634"/><stop offset="1" stop-color="#5c3520"/></linearGradient>
     <linearGradient id="wood2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a06a44"/><stop offset="1" stop-color="#7a4a2c"/></linearGradient>
     <pattern id="tiles" width="20" height="10" patternUnits="userSpaceOnUse"><rect width="20" height="10" fill="#f3ede2"/><path d="M0 9.5h20M10 0v10" stroke="#d9cfbf" stroke-width=".9"/></pattern></defs>
-    <rect width="${VW}" height="400" fill="url(#tiles)"/>
-    <rect y="0" width="${VW}" height="70" fill="#e7cfaa"/><rect y="66" width="${VW}" height="6" fill="#8a5a3a"/>
-    ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="${20 + i * 48}" y="${34 - (i % 2) * 4}" width="18" height="${28 + (i % 2) * 4}" rx="3" fill="${['#c9822f', '#7a4a24', '#e9d6a7', '#4a2717', '#a995cf', '#9c6a3c', '#d9772f', '#5a3320'][i]}"/><rect x="${18 + i * 48}" y="${30 - (i % 2) * 4}" width="22" height="6" rx="2" fill="#3a2116"/>`).join('')}
-    ${dec >= 1 ? [12, 388].map(x => `<path d="M${x - 8} 74 h16 l-2 9 h-12z" fill="#c9784a"/>${[-6, -2, 2, 6].map((o, i) => `<path d="M${x + o} 82 q${i % 2 ? 5 : -5} 14 ${i % 2 ? 1 : -2} ${24 + i * 4}" stroke="#4f8a3c" stroke-width="2.6" fill="none"/>`).join('')}`).join('') : ''}`;
+    <rect x="-400" y="-200" width="1200" height="1000" fill="#5c3520"/>
+    <rect width="${VW}" height="300" fill="url(#tiles)"/>
+    <rect width="${VW}" height="34" fill="#e7cfaa"/><rect y="32" width="${VW}" height="5" fill="#8a5a3a"/>
+    ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<rect x="${20 + i * 48}" y="${12 - (i % 2) * 3}" width="16" height="${20 + (i % 2) * 3}" rx="3" fill="${['#c9822f', '#7a4a24', '#e9d6a7', '#4a2717', '#a995cf', '#9c6a3c', '#d9772f', '#5a3320'][i]}"/>`).join('')}
+    ${dec >= 1 ? [140, 150].map((x, j) => `<path d="M${x - 6} 40 h12 l-2 7 h-8z" fill="#c9784a"/>${[-4, 0, 4].map((o, i) => `<path d="M${x + o} 46 q${i % 2 ? 4 : -4} 10 ${i % 2 ? 1 : -2} ${16 + i * 3}" stroke="#4f8a3c" stroke-width="2.2" fill="none"/>`).join('')}`).join('') : ''}`;
   // grinder
-  s += `<g data-it="grinder"><rect x="10" y="110" width="104" height="300" fill="transparent"/>
-    <path d="M30 110 h64 l-12 52 h-40z" fill="rgba(220,235,240,.35)" stroke="#e8f0f2" stroke-width="2.5"/>
-    ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => `<ellipse cx="${46 + (i % 3) * 15}" cy="${148 - Math.floor(i / 3) * 12}" rx="5.5" ry="7.5" fill="#5a3320"/>`).join('')}
-    <rect x="20" y="162" width="84" height="116" rx="12" fill="${gcol}"/><rect x="32" y="176" width="60" height="22" rx="4" fill="#0d1a14"/>
-    <text x="62" y="192" text-anchor="middle" font-size="13" font-weight="800" fill="#9ff0c4">18.0g</text>
-    <circle cx="62" cy="236" r="16" fill="#2aa392" stroke="#fff" stroke-width="3"/><path d="M55 236 l5 5 l9 -10" stroke="#fff" stroke-width="3" fill="none"/>
-    <rect x="54" y="278" width="16" height="30" fill="#888"/><path d="M40 334 h44" stroke="#666" stroke-width="4"/><rect x="18" y="378" width="88" height="24" rx="5" fill="#3a3a3e"/>
-    <text class="lbl" x="62" y="394" text-anchor="middle" fill="#fff">GRINDER</text></g>`;
+  s += `<g data-it="grinder"><rect x="4" y="40" width="96" height="222" fill="transparent"/>
+    <path d="M24 42 h56 l-10 42 h-36z" fill="rgba(220,235,240,.35)" stroke="#e8f0f2" stroke-width="2.5"/>
+    ${[0, 1, 2, 3, 4, 5].map(i => `<ellipse cx="${41 + (i % 3) * 11}" cy="${74 - Math.floor(i / 3) * 11}" rx="4.5" ry="6" fill="#5a3320"/>`).join('')}
+    <rect x="12" y="84" width="80" height="96" rx="11" fill="${gcol}"/><rect x="22" y="94" width="60" height="22" rx="4" fill="#0d1a14"/>
+    <text x="52" y="110" text-anchor="middle" font-size="13" font-weight="800" fill="#9ff0c4">18.0g</text>
+    <circle cx="52" cy="148" r="16" fill="#2aa392" stroke="#fff" stroke-width="3"/><path d="M45 148 l5 5 l9 -10" stroke="#fff" stroke-width="3" fill="none"/>
+    <rect x="45" y="180" width="14" height="22" fill="#888"/><path d="M32 226 h40" stroke="#666" stroke-width="4"/>
+    <rect x="8" y="256" width="88" height="22" rx="5" fill="#3a3a3e"/><text class="lbl" x="52" y="271" text-anchor="middle" fill="#fff">GRINDER</text></g>`;
   // machine
-  const gx = groupXs();
-  s += `<rect x="184" y="180" width="164" height="112" rx="14" fill="${body}"/><rect x="184" y="276" width="164" height="16" fill="${trim}"/>
-    <circle cx="206" cy="206" r="13" fill="#f4f0e8" stroke="${trim}" stroke-width="3"/><path d="M206 206 l8 -6" stroke="#333" stroke-width="2.5"/>
-    <text x="280" y="210" text-anchor="middle" font-size="12" font-weight="800" fill="${t === 3 ? '#c98a4b' : '#fff'}" opacity=".85">BARISTA CITY</text>
-    ${gx.map(x => `<rect x="${x - 18}" y="292" width="36" height="16" rx="5" fill="#8a8f96"/><rect x="${x - 14}" y="306" width="28" height="7" rx="2" fill="#6f747a"/>`).join('')}
-    <rect x="194" y="292" width="20" height="12" fill="#8a8f96"/><rect x="200" y="304" width="8" height="14" fill="#6f747a"/>
-    <rect x="182" y="420" width="170" height="10" rx="3" fill="#5f6166"/>
-    ${wandXs().map(x => `<path d="M348 ${x > 380 ? 196 : 220} q${x - 348} 0 ${x - 348} 34 v104" stroke="#9aa0a6" stroke-width="5" fill="none"/><circle cx="${x}" cy="262" r="8" fill="#555"/>`).join('')}`;
+  const gx = groupXs(), mx0 = 160, mx1 = 336;
+  s += `<rect x="${mx0}" y="62" width="${mx1 - mx0}" height="116" rx="14" fill="${body}"/><rect x="${mx0}" y="164" width="${mx1 - mx0}" height="14" fill="${trim}"/>
+    <circle cx="182" cy="86" r="13" fill="#f4f0e8" stroke="${trim}" stroke-width="3"/><path d="M182 86 l8 -6" stroke="#333" stroke-width="2.5"/>
+    <text x="262" y="90" text-anchor="middle" font-size="12" font-weight="800" fill="${t === 3 ? '#c98a4b' : '#fff'}" opacity=".85">BARISTA CITY</text>
+    ${gx.map(x => `<rect x="${x - 17}" y="178" width="34" height="15" rx="5" fill="#8a8f96"/><rect x="${x - 13}" y="191" width="26" height="6" rx="2" fill="#6f747a"/>`).join('')}
+    <rect x="${WATER[0] - 8}" y="178" width="16" height="12" fill="#8a8f96"/><rect x="${WATER[0] - 3}" y="190" width="6" height="14" fill="#6f747a"/>
+    <rect x="${mx0 - 2}" y="${TRAY_Y + 2}" width="${mx1 - mx0 + 4}" height="8" rx="3" fill="#5f6166"/>
+    ${wandXs().map(x => `<path d="M${mx1} ${x > 376 ? 96 : 118} q${x - mx1} 0 ${x - mx1} 30 v70" stroke="#9aa0a6" stroke-width="5" fill="none"/><circle cx="${x}" cy="160" r="7" fill="#555"/>`).join('')}`;
   // back counter
-  s += `<rect y="400" width="${VW}" height="32" fill="url(#wood2)"/><rect y="398" width="${VW}" height="4" fill="#c08a5c"/>
-    <rect x="122" y="416" width="56" height="14" rx="4" fill="#2f2f33"/>`;
-  s += `<text class="lbl" x="150" y="446" text-anchor="middle">TAMP</text><text class="lbl" x="204" y="446" text-anchor="middle">WATER</text><text class="lbl" x="${groupXs()[Math.floor(groupCount() / 2)]}" y="446" text-anchor="middle">${groupCount() > 1 ? 'GROUPS' : 'GROUP'}</text><text class="lbl" x="${wandXs().length > 1 ? 370 : 370}" y="446" text-anchor="middle">STEAM</text>`;
+  s += `<rect y="298" width="${VW}" height="24" fill="url(#wood2)"/><rect y="296" width="${VW}" height="4" fill="#c08a5c"/>
+    <rect x="${TAMP[0] - 24}" y="${TAMP[1] + 2}" width="48" height="10" rx="4" fill="#2f2f33"/>`;
+  s += `<g data-it="knock"><rect x="4" y="282" width="92" height="40" fill="transparent"/><rect x="14" y="298" width="72" height="22" rx="5" fill="#1f1f22"/><rect x="20" y="302" width="60" height="5" fill="#555"/><text class="lbl2" x="50" y="317" text-anchor="middle" fill="#ddd">Knock box</text></g>`;
+  s += `<text class="lbl2" x="${TAMP[0]}" y="318" text-anchor="middle">Tamp</text><text class="lbl2" x="${WATER[0]}" y="318" text-anchor="middle">Water</text><text class="lbl2" x="${wandXs()[0]}" y="318" text-anchor="middle">Steam</text>`;
   // front counter
-  s += `<rect y="432" width="${VW}" height="${WH - 432}" fill="url(#wood)"/><rect y="432" width="${VW}" height="2" fill="#3a2116"/>
-    <rect y="452" width="${VW}" height="1.5" fill="rgba(255,255,255,.1)"/>
-    <rect y="562" width="${VW}" height="128" fill="rgba(0,0,0,.14)"/>
-    ${[692].map(y => `<rect y="${y}" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/>`).join('')}`;
+  s += `<rect y="322" width="${VW}" height="${WH - 322}" fill="url(#wood)"/><rect y="322" width="${VW}" height="2" fill="#3a2116"/>
+    <rect y="418" width="${VW}" height="106" fill="rgba(0,0,0,.14)"/><rect y="530" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/>`;
   CUP_ORDER.forEach((k, i) => { const x = stackX(i), d = newDrink(); d.cup = k;
-    s += `<g data-it="stack:${k}"><rect x="${x - 32}" y="452" width="64" height="104" fill="transparent"/>${drawCup(d, x, STACK_Y + 8, 52)}${drawCup(d, x, STACK_Y, 52)}${drawCup(d, x, STACK_Y - 8, 52)}
-      <text class="lbl" x="${x}" y="${STACK_Y + 26}" text-anchor="middle">${CUPS[k].name.replace('Gibraltar glass', 'Gibraltar').replace('Cappuccino cup', 'Cappuccino').replace('Tulip cup', 'Tulip').replace('Latte mug', 'Latte mug')}</text><text class="lbl2" x="${x}" y="${STACK_Y + 40}" text-anchor="middle">${CUPS[k].size}</text></g>`; });
-  SLOTS.forEach(x => { s += `<ellipse cx="${x}" cy="${SLOT_Y}" rx="42" ry="11" fill="rgba(0,0,0,.25)"/><ellipse cx="${x}" cy="${SLOT_Y}" rx="42" ry="11" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="1.5" stroke-dasharray="5 4"/>`; });
-  s += `<text class="lbl2" x="200" y="684" text-anchor="middle">Your counter: build drinks here</text>`;
-  unlockedMilks().forEach((k, i) => { const x = milkX(i);
-    s += `<g data-it="milk:${k}"><rect x="${x - 23}" y="700" width="46" height="88" fill="transparent"/><path d="M${x - 16} ${MILK_Y} v-44 l7 -11 h18 l7 11 v44z" fill="${MILKS[k].color}" stroke="#b9ad98" stroke-width="1.5"/>
-      <rect x="${x - 16}" y="${MILK_Y - 36}" width="32" height="14" fill="${['#2aa392', '#3c6fb4', '#d9a441', '#c9784a', '#7aa34a', '#e98aa6'][Object.keys(MILKS).indexOf(k)]}"/>
-      <text x="${x}" y="${MILK_Y - 25.5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#fff">MILK</text>${itemLabel(MILKS[k].name.split(' ')[0].replace('Half', 'Half &amp; half'), x, MILK_Y + 14)}</g>`; });
-  for (let i = 0; i < pitcherCount(); i++) s += `<ellipse cx="${restX(i)}" cy="${MILK_Y}" rx="26" ry="6" fill="rgba(0,0,0,.25)"/>`;
-  s += `<text class="ilbl" x="${restX(0) + (pitcherCount() > 1 ? 28 : 0)}" y="${MILK_Y + 14}" text-anchor="middle">Pitcher${pitcherCount() > 1 ? 's' : ''}</text>`;
-  s += `<rect y="796" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/><text class="lbl2" x="12" y="814">Syrups &amp; sauces</text>`;
-  unlockedSyrups().forEach((k, i) => { const x = syrX(i), Y = syrY(i), v = SYRUPS[k];
-    s += `<g data-it="syr:${k}"><rect x="${x - 38}" y="${Y - 86}" width="76" height="104" fill="transparent"/>
-      <rect x="${x - 18}" y="${Y - 62}" width="36" height="62" rx="8" fill="${v.color}" stroke="rgba(0,0,0,.4)" stroke-width="1.5"/>
-      <rect x="${x - 5}" y="${Y - 78}" width="10" height="16" fill="#333"/><rect x="${x - 5}" y="${Y - 82}" width="20" height="5" fill="#333"/>
-      <rect x="${x - 13}" y="${Y - 44}" width="26" height="22" rx="3" fill="#fbf4e6"/><circle cx="${x}" cy="${Y - 33}" r="6" fill="${v.color}" stroke="rgba(0,0,0,.3)"/>
-      ${itemLabel(k, x, Y + 14)}</g>`; });
-  s += `<rect y="1040" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/><text class="lbl2" x="12" y="1058">Toppings</text>`;
-  unlockedTops().forEach((k, i) => { const x = topX(i), v = TOPPINGS[k];
-    s += `<g data-it="top:${k}"><rect x="${x - 32}" y="${TOP_Y - 66}" width="64" height="98" fill="transparent"/>
-      <rect x="${x - 17}" y="${TOP_Y - 52}" width="34" height="52" rx="8" fill="#e8e8ee" stroke="#999" stroke-width="1.5"/><rect x="${x - 17}" y="${TOP_Y - 62}" width="34" height="13" rx="5" fill="${v.color}"/>
-      ${[-8, 0, 8].map(o => `<circle cx="${x + o}" cy="${TOP_Y - 56}" r="1.6" fill="#fff"/>`).join('')}
-      <circle cx="${x}" cy="${TOP_Y - 24}" r="10" fill="${v.color}"/>
-      ${itemLabel(k, x, TOP_Y + 14)}</g>`; });
-  if (S.lvl >= 11) s += `<g data-it="icecream"><rect x="${ICECREAM_X - 32}" y="${TOP_Y - 66}" width="64" height="98" fill="transparent"/><rect x="${ICECREAM_X - 22}" y="${TOP_Y - 40}" width="44" height="40" rx="6" fill="#f3e6cf" stroke="#c9b48c"/><circle cx="${ICECREAM_X}" cy="${TOP_Y - 42}" r="13" fill="#fbf1d6"/>${itemLabel('Gelato', ICECREAM_X, TOP_Y + 14)}</g>`;
-  s += `<rect y="1164" width="${VW}" height="2" fill="rgba(255,255,255,.08)"/>`;
-  s += `<g data-it="ice"><rect x="${ICE_X - 50}" y="1170" width="100" height="92" fill="transparent"/><rect x="${ICE_X - 26}" y="${KNOCK[1] - 60}" width="52" height="46" rx="6" fill="#cfe6ef" stroke="#8ab"/>${[0, 1, 2, 3].map(i => `<rect x="${ICE_X - 18 + (i % 2) * 19}" y="${KNOCK[1] - 54 + Math.floor(i / 2) * 19}" width="15" height="15" rx="3" fill="#fff" opacity=".9"/>`).join('')}${itemLabel('Ice', ICE_X, KNOCK[1] - 1)}</g>`;
-  s += `<g data-it="whip"><rect x="${WHIP_X - 50}" y="1170" width="100" height="92" fill="transparent"/><rect x="${WHIP_X - 13}" y="${KNOCK[1] - 66}" width="26" height="52" rx="9" fill="#e8e8f0" stroke="#999"/><rect x="${WHIP_X - 5}" y="${KNOCK[1] - 78}" width="10" height="13" fill="#555"/>${itemLabel('Whipped cream', WHIP_X, KNOCK[1] - 1)}</g>`;
-  s += `<g data-it="knock"><rect x="${KNOCK[0] - 60}" y="1170" width="120" height="92" fill="transparent"/><rect x="${KNOCK[0] - 32}" y="${KNOCK[1] - 58}" width="64" height="44" rx="6" fill="#2b2b2e"/><rect x="${KNOCK[0] - 26}" y="${KNOCK[1] - 50}" width="52" height="7" fill="#555"/>${itemLabel('Bin', KNOCK[0], KNOCK[1] - 1)}</g>`;
-  s += `<g data-it="knock2"><rect x="24" y="404" width="76" height="28" rx="5" fill="#2b2b2e"/><rect x="30" y="410" width="64" height="5" fill="#555"/><text class="lbl2" x="62" y="427" text-anchor="middle" fill="#ddd">Knock box</text></g>`;
+    s += `<g data-it="stack:${k}"><rect x="${x - 32}" y="326" width="64" height="90" fill="transparent"/>${drawCup(d, x, STACK_Y + 6, 46)}${drawCup(d, x, STACK_Y, 46)}${drawCup(d, x, STACK_Y - 6, 46)}
+      <text class="ilbl ilbls" x="${x}" y="${STACK_Y + 22}" text-anchor="middle">${CUPS[k].name.replace('Gibraltar glass', 'Gibraltar').replace('Cappuccino cup', 'Cappuccino').replace('Tulip cup', 'Tulip').replace('Latte mug', 'Latte mug').replace('Iced glass', 'Iced glass')}</text></g>`; });
+  SLOTS.forEach(x => { s += `<ellipse cx="${x}" cy="${SLOT_Y}" rx="42" ry="10" fill="rgba(0,0,0,.25)"/><ellipse cx="${x}" cy="${SLOT_Y}" rx="42" ry="10" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.5" stroke-dasharray="5 4"/>`; });
+  // drawers: milk, syrups, toppings, extras
+  for (const d of DRAWERS) s += `<g data-it="drawer:${d.k}"><rect x="${d.x - 34}" y="536" width="68" height="62" rx="10" fill="#3a2116" stroke="#a87a52" stroke-width="2"/>${d.icon(d.x, 568)}<text class="ilbl" x="${d.x}" y="593" text-anchor="middle">${d.name}</text></g>`;
+  for (let i = 0; i < pitcherCount(); i++) s += `<ellipse cx="${restX(i)}" cy="${REST_Y}" rx="22" ry="5" fill="rgba(0,0,0,.3)"/>`;
   return s;
 }
 
@@ -618,79 +607,65 @@ function guestAtClient(cx, cy) {
   return best;
 }
 
-// ---------------- Camera ----------------
-const cam = { y: 0, target: 0, h: 600 };
-function camH() { const svg = $('room'); if (!svg) return 600; const w = svg.clientWidth || 390, h = svg.clientHeight || 600; return Math.min(WH, VW * h / w); }
-function camMax() { return Math.max(0, WH - cam.h); }
-function setCam(y) { cam.target = clamp(y, 0, camMax()); }
-function tickCam(dt) {
-  cam.h = camH();
-  if (drag && drag.moved) { const top = cam.y + 60, bot = cam.y + cam.h - 60; if (drag.y < top) cam.target = cam.y - 900 * dt; else if (drag.y > bot) cam.target = cam.y + 900 * dt; else cam.target = cam.y; }
-  cam.target = clamp(cam.target, 0, camMax());
-  const ny = Math.abs(cam.target - cam.y) < 0.5 ? cam.target : cam.y + (cam.target - cam.y) * Math.min(1, dt * 9);
-  if (ny !== cam.y || !tickCam.set) { cam.y = ny; const svg = $('room'); if (svg) svg.setAttribute('viewBox', `0 ${cam.y.toFixed(1)} ${VW} ${cam.h.toFixed(1)}`); tickCam.set = true; }
-  const up = $('camUp'), dn = $('camDown');
-  if (up) { up.classList.toggle('off', cam.target <= 1); dn.classList.toggle('off', cam.target >= camMax() - 1); const [a, b] = camLabels(); if (up.lastChild.textContent !== a) up.lastChild.textContent = a; if (dn.firstChild.textContent !== b) dn.firstChild.textContent = b; }
-}
-function camStops() { return [0, Math.min(camMax(), 446), camMax()]; }
-function camLabels() { const st = camStops(), y = cam.target; const up = y > st[1] + 20 ? 'Counter' : 'Bar', dn = y < st[1] - 20 ? 'Counter' : 'Add-ins'; return [up, dn]; }
-function camShow(y) { if (y < cam.y + 40 || y > cam.y + cam.h - 40) setCam(y - cam.h * 0.45); }
+// ---------------- Camera: the whole bar always fits ----------------
+const cam = { y: 0, target: 0, h: WH };
+function camMax() { return 0; }
+function setCam() {}
+function camShow() {}
+function tickCam() { if (!tickCam.set) { const svg = $('room'); if (svg) { svg.setAttribute('viewBox', `0 0 ${VW} ${WH}`); tickCam.set = true; } } }
 
 // ---------------- Dynamic scene ----------------
 function renderScene() {
   $('scene').innerHTML = `<svg id="gstrip" viewBox="0 0 400 118" preserveAspectRatio="xMidYMid meet"></svg>
-    <div id="sceneWrap"><svg id="room" viewBox="0 0 ${VW} 600" preserveAspectRatio="xMidYMin meet"><g id="bg">${bgSVG()}</g><g id="dyn"></g><g id="dragL" pointer-events="none"></g></svg>
-    <button id="camUp" class="camBtn" aria-label="Show the espresso bar"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>Bar</span></button>
-    <button id="camDown" class="camBtn" aria-label="Show your counter"><span>Counter</span><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>`;
+    <div id="sceneWrap"><svg id="room" viewBox="0 0 ${VW} ${WH}" preserveAspectRatio="xMidYMid meet"><g id="bg">${bgSVG()}</g><g id="dyn"></g><g id="dragL" pointer-events="none"></g></svg></div>`;
   const svg = $('room');
   svg.addEventListener('pointerdown', onDown);
   svg.addEventListener('pointermove', onMove);
   svg.addEventListener('pointerup', onUp);
   svg.addEventListener('pointercancel', onCancel);
   $('gstrip').addEventListener('pointerdown', onGuestTap);
-  $('camUp').onclick = () => { const st = camStops(); let t = 0; for (const y of st) if (y < cam.target - 20) t = y; setCam(t); SFX.play('tap'); };
-  $('camDown').onclick = () => { const st = camStops(); let t = camMax(); for (const y of [...st].reverse()) if (y > cam.target + 20) t = y; setCam(t); SFX.play('tap'); };
-  tickCam.set = false; cam.h = camH(); tickCam(0);
+  tickCam.set = false; tickCam(0);
   liveScene(); liveGuests();
 }
 let curHint = null;
 function liveScene() {
   const dyn = $('dyn'); if (!dyn) return;
+  const h0 = curHint && curHint.show ? curHint : null;
   const dragging = drag && drag.moved ? drag.it : null, holding = dragging || (picked && picked.it), hide = id => dragging === id;
   let s = '';
   // portafilters
   for (const p of W.pfs) {
     if (hide('pf:' + p.id)) continue;
     const [x, y] = pfPos(p);
-    s += `<g data-it="pf:${p.id}"><rect x="${x - 30}" y="${y - 28}" width="${p.loc.k === 'group' ? 96 : 100}" height="52" fill="transparent"/>${picked && picked.it === 'pf:' + p.id ? `<ellipse class="pickring" cx="${x + 12}" cy="${y}" rx="40" ry="20"/>` : ''}${pfSVG(p, x, y)}</g>`;
+    s += `<g data-it="pf:${p.id}"><rect x="${x - 30}" y="${y - 28}" width="${p.loc.k === 'group' ? 96 : 100}" height="52" fill="transparent"/>${picked && picked.it === 'pf:' + p.id ? `<ellipse class="pickring" cx="${x + 12}" cy="${y}" rx="40" ry="20"/>` : ''}${pfSVG(p, x, y, pfScale(p))}</g>`;
     if (p.job) s += ring(x - 30, y - 22, clamp(p.job.t / p.job.dur, 0, 1), '#2aa392');
-    if (p.job && p.job.k === 'grind') s += `<path class="stream" d="M62 312 v${y - 316}" stroke="#4a2a1a" stroke-width="5" stroke-dasharray="3 3"/>`;
+    if (p.job && p.job.k === 'grind') s += `<path class="stream" d="M52 202 v${y - 206}" stroke="#4a2a1a" stroke-width="5" stroke-dasharray="3 3"/>`;
     if (p.job && p.job.k === 'brew' && p.job.t > p.job.dur * 0.15) s += `<path class="stream" d="M${x - 5} ${y + 8} V${TRAY_Y - 26} M${x + 5} ${y + 8} V${TRAY_Y - 26}" stroke="#6b3d20" stroke-width="3" stroke-dasharray="6 3"/>`;
   }
   // tamper
   const tp = pfAt({ k: 'tamp' }), tj = tp && tp.job && tp.job.k === 'tamp' ? clamp(tp.job.t / tp.job.dur, 0, 1) : 0;
-  const ty = tp ? TAMP[1] - 46 + (tj ? Math.sin(tj * Math.PI) * 18 : 0) : TAMP[1] - 40;
+  const ty = tp ? TAMP[1] - 40 + (tj ? Math.sin(tj * Math.PI) * 16 : 0) : TAMP[1] - 34;
   s += `<g data-it="tamper"><rect x="${TAMP[0] - 30}" y="${ty - 40}" width="60" height="70" fill="transparent"/><rect x="${TAMP[0] - 8}" y="${ty - 28}" width="16" height="28" rx="8" fill="#7a4a24"/><rect x="${TAMP[0] - 16}" y="${ty}" width="32" height="9" rx="3" fill="#b8bec4" stroke="#555"/></g>`;
   // the machine: tap to open the bar view
   const readyN = W.cups.filter(c => { const o = orderOf(c); return o && missingParts(o.spec, c.drink).length === 0 && pumpsOk(o.spec, c.drink) && topsOk(o.spec, c.drink); }).length + W.pits.filter(p => p.milk && p.milk.steamed && !p.job).length;
   const busyN = allJobs().length;
-  s += `<g data-it="machine"><rect x="184" y="180" width="164" height="56" fill="transparent"/><rect x="226" y="218" width="112" height="18" rx="9" fill="rgba(0,0,0,.35)"/><text x="282" y="231" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">TAP FOR BAR VIEW</text></g>`;
-  if (readyN || busyN) s += `<g data-it="machine" class="${readyN ? 'badgePulse' : ''}"><circle cx="344" cy="184" r="14" fill="${readyN ? '#f2b632' : '#2aa392'}" stroke="#fff" stroke-width="2.5"/><text x="344" y="189" text-anchor="middle" font-size="14" font-weight="800" fill="${readyN ? '#3a2116' : '#fff'}">${readyN || busyN}</text></g>`;
+  s += `<g data-it="machine"><rect x="160" y="62" width="176" height="66" fill="transparent"/><rect x="206" y="100" width="112" height="18" rx="9" fill="rgba(0,0,0,.35)"/><text x="262" y="113" text-anchor="middle" font-size="10" font-weight="800" fill="#fff">TAP FOR BAR VIEW</text></g>`;
+  if (readyN || busyN) s += `<g data-it="machine" class="${readyN ? 'badgePulse' : ''}"><circle cx="334" cy="66" r="14" fill="${readyN ? '#f2b632' : '#2aa392'}" stroke="#fff" stroke-width="2.5"/><text x="334" y="71" text-anchor="middle" font-size="14" font-weight="800" fill="${readyN ? '#3a2116' : '#fff'}">${readyN || busyN}</text></g>`;
   groupXs().forEach((x, i) => {
     const p = pfAt({ k: 'group', i }), busy = p && p.job && p.job.k === 'brew';
-    s += `<g data-it="brew:${i}"><circle cx="${x}" cy="${BREW_Y}" r="22" fill="transparent"/><circle cx="${x}" cy="${BREW_Y}" r="15" fill="${busy ? '#2aa392' : '#f4f0e8'}" stroke="#555" stroke-width="2.5"/><path d="M${x - 4} ${BREW_Y - 6} l10 6 l-10 6z" fill="${busy ? '#fff' : '#3a2116'}"/></g>`;
+    s += `<g data-it="brew:${i}"><circle cx="${x}" cy="${BREW_Y}" r="21" fill="transparent"/><circle cx="${x}" cy="${BREW_Y}" r="14" fill="${busy ? '#2aa392' : '#f4f0e8'}" stroke="#555" stroke-width="2.5"/><path d="M${x - 4} ${BREW_Y - 6} l10 6 l-10 6z" fill="${busy ? '#fff' : '#3a2116'}"/></g>`;
   });
-  wandXs().forEach((x, i) => { s += `<g data-it="wand:${i}"><rect x="${x - 22}" y="250" width="44" height="120" fill="transparent"/></g>`; });
-  s += `<g data-it="water"><rect x="186" y="294" width="36" height="104" fill="transparent"/><circle cx="204" cy="${BREW_Y}" r="11" fill="#9cc6d8" stroke="#555" stroke-width="2"/></g>`;
+  wandXs().forEach((x, i) => { s += `<g data-it="wand:${i}"><rect x="${x - (wandCount() === 2 ? 16 : 24)}" y="150" width="${wandCount() === 2 ? 32 : 48}" height="140" fill="transparent"/></g>`; });
+  s += `<g data-it="water"><rect x="${WATER[0] - 18}" y="130" width="36" height="164" fill="transparent"/><circle cx="${WATER[0]}" cy="${BREW_Y}" r="10" fill="#9cc6d8" stroke="#555" stroke-width="2"/></g>`;
   // cups
   for (const c of W.cups) {
     if (hide('cup:' + c.id)) continue;
     const [x, y] = cupPos(c), w = cupW(c), o = orderOf(c);
     s += `<g data-it="cup:${c.id}"><rect x="${x - Math.max(w, 46) / 2 - 4}" y="${y - w - 16}" width="${Math.max(w, 46) + 8}" height="${w + 30}" fill="transparent"/>${c === W.sel || (picked && picked.it === 'cup:' + c.id) ? `<ellipse class="pickring" cx="${x}" cy="${y}" rx="${w / 2 + 8}" ry="8"/>` : ''}${drawCup(c.drink, x, y, w)}`;
-    if (o && c.loc.k === 'slot') s += `<rect x="${x - 34}" y="${y + 8}" width="68" height="17" rx="8" fill="${o.look.shirt}"/><text x="${x}" y="${y + 20.5}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff">${o.name}</text>`;
+    if (o && c.loc.k === 'slot') s += `<rect x="${x - 34}" y="${y + 6}" width="68" height="17" rx="8" fill="${o.look.shirt}"/><text x="${x}" y="${y + 18.5}" text-anchor="middle" font-size="11.5" font-weight="800" fill="#fff">${o.name}</text>`;
     if (o && c.loc.k === 'slot' && missingParts(o.spec, c.drink).length === 0 && pumpsOk(o.spec, c.drink) && topsOk(o.spec, c.drink)) s += `<g class="spark"><path d="M${x + 26} ${y - 60} l3 -7 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3z" fill="#fff"/></g>`;
     if (c.job) s += ring(x + w / 2 + 6, y - w, clamp(c.job.t / c.job.dur, 0, 1), '#2aa392', 7);
-    if (c.job && c.job.k === 'water') s += `<path class="stream" d="M204 318 V${y - 26}" stroke="#9cc6d8" stroke-width="3" stroke-dasharray="6 3"/>`;
+    if (c.job && c.job.k === 'water') s += `<path class="stream" d="M${WATER[0]} 204 V${y - 26}" stroke="#9cc6d8" stroke-width="3" stroke-dasharray="6 3"/>`;
     const num = W.cups.indexOf(c) + 1;
     s += `<circle cx="${x - w / 2 - 2}" cy="${y - w - 4}" r="10" fill="#3a2116" stroke="#fff" stroke-width="2"/><text x="${x - w / 2 - 2}" y="${y - w + 0.5}" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${num}</text>`;
     const cl = cremaLeft(c);
@@ -710,14 +685,24 @@ function liveScene() {
       s += `<rect x="${x - 22}" y="${y + 2}" width="44" height="16" rx="8" fill="rgba(0,0,0,.55)"/><text x="${x}" y="${y + 14}" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">${Math.round(5 + p.job.t / p.job.dur * (p.job.temp - 5))}°C</text>`; }
     if (p.milk && p.milk.steamed && !p.job) { const age = G.t - p.milk.at, win = [20, 26, 40][tier('thermo')]; s += `<rect x="${x - 22}" y="${y + 6}" width="44" height="6" rx="3" fill="rgba(0,0,0,.35)"/><rect x="${x - 22}" y="${y + 6}" width="${(44 * clamp(1 - age / win, 0, 1)).toFixed(1)}" height="6" rx="3" fill="${age > win * 0.7 ? '#e2564a' : '#f2b632'}"/>`; }
   }
+  // an open drawer: big items to drag onto a cup (or tap, then tap a cup)
+  if (drawer) {
+    const d = DRAWERS.find(x => x.k === drawer), title = { milk: 'Milk: drag a carton onto the pitcher', syr: 'Syrups & sauces: drag onto a cup', top: 'Toppings: drag onto a cup', extra: 'Extras: drag onto a cup' }[drawer];
+    s += `<g data-it="drawerbg"><rect x="4" y="6" width="392" height="292" rx="16" fill="#2a170d" fill-opacity=".97" stroke="#c9a27a" stroke-width="2.5"/><text x="20" y="36" font-size="15" font-weight="800" fill="#fff6e6">${title}</text></g>
+      <g data-it="drawerclose"><rect x="340" y="8" width="54" height="44" fill="transparent"/><circle cx="370" cy="30" r="16" fill="#5a3a28" stroke="#c9a27a" stroke-width="2"/><path d="M363 23 l14 14 M377 23 l-14 14" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g>`;
+    for (const c of drawerCells(drawer)) {
+      const on = (picked && picked.it === c.it) || (h0 && h0.from === c.it);
+      s += `<g data-it="${c.it}"><rect x="${c.x - c.cw / 2 + 3}" y="${c.y - c.ch * 0.66 + 2}" width="${c.cw - 6}" height="${c.ch - 4}" rx="10" fill="${on ? 'rgba(242,182,50,.22)' : 'rgba(255,255,255,.05)'}" stroke="${on ? '#f2b632' : 'rgba(255,255,255,.12)'}" stroke-width="2"/>${trayArt(c.it, c.x, c.y, Math.min(1.4, c.ch / 92))}${itemLabel(trayLabel(c.it), c.x, c.y + 16)}</g>`;
+    }
+  }
   // drop targets while holding something
   if (holding) for (const t of dropTargets(holding)) s += `<circle class="target${drag && drag.over === t.key ? ' over' : ''}" cx="${t.x}" cy="${t.y}" r="${Math.min(34, t.r * 0.55)}"/>`;
   // picked source highlight (static items)
-  if (picked && /^(stack|milk|syr|top|ice|icecream|whip)/.test(picked.it)) { const p = keyPos(picked.it); if (p) s += `<circle class="pickring" cx="${p[0]}" cy="${p[1]}" r="30"/>`; }
+  if (picked && /^stack/.test(picked.it)) { const p = keyPos(picked.it); if (p) s += `<circle class="pickring" cx="${p[0]}" cy="${p[1]}" r="30"/>`; }
   // hint glow and path
   const h = curHint;
   if (h && h.from && !holding && h.show) {
-    const a = keyPos(h.from), b = h.to && !h.to.startsWith('guest:') ? keyPos(h.to === 'knock' && h.from.startsWith('pf') ? 'knock2' : h.to) : h.to && a ? [a[0], cam.y + 6] : null;
+    const a = keyPos(h.from), b = h.to && !h.to.startsWith('guest:') ? keyPos(h.to) : h.to && a ? [a[0], 4] : null;
     if (a) s += `<circle class="hintglow" cx="${a[0]}" cy="${a[1]}" r="${h.fromR || 32}"/>`;
     if (a && b) { const mx = (a[0] + b[0]) / 2 + (Math.abs(a[1] - b[1]) < 40 ? 0 : 30), my = Math.min(a[1], b[1]) - 50; s += `<path class="hintpath" d="M${a[0]} ${a[1]} Q${mx} ${my} ${b[0]} ${b[1]}"/>${h.to.startsWith('guest:') ? '' : `<circle class="hintdot" cx="${b[0]}" cy="${b[1]}" r="20"/>`}`;
       const p = (G.t * 0.7) % 1, q = 1 - p, px = q * q * a[0] + 2 * q * p * mx + p * p * b[0], py = q * q * a[1] + 2 * q * p * my + p * p * b[1];
@@ -741,23 +726,21 @@ function keyPos(key) {
     case 'cup': { const c = cupById(v); if (!c) return null; const [x, y] = cupPos(c); return [x, y - cupW(c) / 2]; }
     case 'pf': { const p = pfById(v); if (!p) return null; const [x, y] = pfPos(p); return [x + 8, y]; }
     case 'pit': { const p = pitById(v); if (!p) return null; const [x, y] = pitPos(p); return [x, y - 28]; }
-    case 'grinder': return [62, 236];
+    case 'grinder': return [52, 148];
     case 'grind': return GRIND;
     case 'tamp': return [TAMP[0], TAMP[1] - 14];
-    case 'tamper': return [TAMP[0], TAMP[1] - 56];
+    case 'tamper': return [TAMP[0], TAMP[1] - 50];
     case 'group': return [groupXs()[i], GROUP_Y + 8];
     case 'brew': return [groupXs()[i], BREW_Y];
-    case 'wand': return [wandXs()[i], 380];
-    case 'syr': { const j = unlockedSyrups().indexOf(v); return [syrX(j), syrY(j) - 34]; }
-    case 'top': return [topX(unlockedTops().indexOf(v)), TOP_Y - 30];
-    case 'milk': return [milkX(unlockedMilks().indexOf(v)), MILK_Y - 30];
-    case 'ice': return [ICE_X, KNOCK[1] - 38];
-    case 'icecream': return [ICECREAM_X, TOP_Y - 30];
-    case 'whip': return [WHIP_X, KNOCK[1] - 40];
-    case 'knock': return [KNOCK[0], KNOCK[1] - 36];
-    case 'knock2': return [KNOCK2[0], KNOCK2[1] - 10];
-    case 'rest': return [restX(i), MILK_Y - 28];
-    case 'machine': return [282, 228];
+    case 'wand': return [wandXs()[i], 250];
+    case 'syr': case 'top': case 'milk': case 'ice': case 'icecream': case 'whip': {
+      const dk = drawerOf(key);
+      if (drawer === dk) { const c = drawerCells(dk).find(c => c.it === key); if (c) return [c.x, c.y - 26]; }
+      const d = DRAWERS.find(x => x.k === dk); return [d.x, 566]; }
+    case 'drawer': { const d = DRAWERS.find(x => x.k === v); return d ? [d.x, 566] : null; }
+    case 'knock': case 'knock2': return [KNOCK[0], KNOCK[1]];
+    case 'rest': return [restX(i), REST_Y - 26];
+    case 'machine': return [262, 108];
   }
   return null;
 }
@@ -782,7 +765,6 @@ function onDown(e) {
 function onMove(e) {
   if (pan && e.pointerId === pan.id) {
     const dy = e.clientY - pan.sy; if (Math.abs(dy) > 6) pan.moved = true;
-    if (pan.moved) { const svg = $('room'), k = cam.h / (svg.clientHeight || 600); cam.target = cam.y = clamp(pan.cy - dy * k, 0, camMax()); tickCam.set = false; }
     return;
   }
   if (!drag || e.pointerId !== drag.id) return;
@@ -803,8 +785,8 @@ function onUp(e) {
   if (pan && e.pointerId === pan.id) {
     const p = pan; pan = null;
     if (!p.moved) {   // a tap on empty space: place what you are holding, or let go of it
-      if (picked) { const t = bestTarget(picked.it, p.x, p.y, 1.4); if (t) { const it = picked.it; if (!/^(syr|top)/.test(it)) picked = null; dropOn(it, t.key); } else { picked = null; } }
-    } else { const svg = $('room'); setCam(cam.y); }
+      if (picked) { const t = bestTarget(picked.it, p.x, p.y, 1.4); if (t) { const it = picked.it; if (!/^(syr|top)/.test(it)) picked = null; dropOn(it, t.key); } else { picked = null; } } else drawer = null;
+    }
     liveScene(); return;
   }
   if (!drag || e.pointerId !== drag.id) return;
@@ -829,6 +811,9 @@ function onGuestTap(e) {
 }
 // A tap: place what you hold on the tapped spot, or pick the tapped item up, or use the tapped tool.
 function tapAt(it, x, y) {
+  if (it.startsWith('drawer:')) { const k = it.split(':')[1]; drawer = drawer === k ? null : k; picked = null; SFX.play('tap'); liveScene(); return; }
+  if (it === 'drawerclose') { drawer = null; picked = null; SFX.play('tap'); return; }
+  if (it === 'drawerbg') return;
   if (picked) {
     const t = bestTarget(picked.it, x, y, 1.4);
     if (t && picked.it !== it) { const pit = picked.it; if (!/^(syr|top)/.test(pit)) picked = null; dropOn(pit, t.key); return; }
@@ -875,10 +860,10 @@ function dropTargets(it) {
   if (k === 'stack') cupSpots();
   if (k === 'cup') { cupSpots(); add('knock', 54); }
   if (k === 'pf') { const p = pfById(v);
-    if (!pfAt({ k: 'grinder' }) && p.st === 'empty') { add('grind', 70); T.push({ key: 'grind', x: 62, y: 240, r: 80 }); }
+    if (!pfAt({ k: 'grinder' }) && p.st === 'empty') { add('grind', 70); T.push({ key: 'grind', x: 52, y: 150, r: 80 }); }
     if (!pfAt({ k: 'tamp' }) && p.st === 'dosed') add('tamp', 54);
     groupXs().forEach((x, i) => { if (!pfAt({ k: 'group', i })) add('group:' + i, groupCount() === 3 ? 32 : 44); });
-    if (p.st !== 'empty') { add('knock2', 50); add('knock', 56); } }
+    if (p.st !== 'empty') add('knock', 60); }
   if (k === 'pit') { const p = pitById(v);
     if (p.milk && !p.milk.steamed) wandXs().forEach((x, i) => { if (!pitAt('wand', i)) add('wand:' + i, 60); });
     if (p.milk) W.cups.forEach(c => add('cup:' + c.id, 50));
@@ -895,6 +880,18 @@ function bestTarget(it, x, y, reach = 1) {
   return best;
 }
 const nearestTarget = bestTarget;
+
+function trayLabel(it) { const [k, v] = it.split(':'); if (k === 'milk') return MILKS[v].name.split(' ')[0].replace('Half', 'Half &amp; half'); if (k === 'syr' || k === 'top') return v; return { ice: 'Ice', whip: 'Whipped cream', icecream: 'Gelato' }[k]; }
+function trayArt(it, x, y, sc) {
+  const [k, v] = it.split(':'), g = inner => `<g transform="translate(${x},${y}) scale(${sc.toFixed(2)})">${inner}</g>`;
+  if (k === 'milk') { const ci = Object.keys(MILKS).indexOf(v); return g(`<path d="M-16 0 v-40 l7 -11 h18 l7 11 v40z" fill="${MILKS[v].color}" stroke="#b9ad98" stroke-width="1.5"/><rect x="-16" y="-34" width="32" height="13" fill="${['#2aa392', '#3c6fb4', '#d9a441', '#c9784a', '#7aa34a', '#e98aa6'][ci]}"/><text y="-24" text-anchor="middle" font-size="9" font-weight="800" fill="#fff">MILK</text>`); }
+  if (k === 'syr') return g(`<rect x="-15" y="-48" width="30" height="48" rx="7" fill="${SYRUPS[v].color}" stroke="rgba(0,0,0,.4)" stroke-width="1.5"/><rect x="-4" y="-61" width="8" height="13" fill="#333"/><rect x="-4" y="-64" width="16" height="4" fill="#333"/><rect x="-10" y="-34" width="20" height="16" rx="3" fill="#fbf4e6"/><circle cy="-26" r="4.5" fill="${SYRUPS[v].color}" stroke="rgba(0,0,0,.3)"/>`);
+  if (k === 'top') return g(`<rect x="-14" y="-42" width="28" height="42" rx="7" fill="#e8e8ee" stroke="#999" stroke-width="1.5"/><rect x="-14" y="-50" width="28" height="11" rx="4" fill="${TOPPINGS[v].color}"/>${[-6, 0, 6].map(o => `<circle cx="${o}" cy="-45" r="1.4" fill="#fff"/>`).join('')}<circle cy="-18" r="8" fill="${TOPPINGS[v].color}"/>`);
+  if (k === 'ice') return g(`<rect x="-22" y="-40" width="44" height="40" rx="6" fill="#cfe6ef" stroke="#8ab"/>${[0, 1, 2, 3].map(i => `<rect x="${-15 + (i % 2) * 16}" y="${-34 + Math.floor(i / 2) * 16}" width="13" height="13" rx="3" fill="#fff" opacity=".9"/>`).join('')}`);
+  if (k === 'whip') return g(`<rect x="-11" y="-48" width="22" height="48" rx="8" fill="#e8e8f0" stroke="#999"/><rect x="-4" y="-60" width="8" height="12" fill="#555"/>`);
+  if (k === 'icecream') return g(`<rect x="-20" y="-34" width="40" height="34" rx="6" fill="#f3e6cf" stroke="#c9b48c"/><circle cy="-36" r="12" fill="#fbf1d6"/>`);
+  return '';
+}
 // ---------------- Actions ----------------
 function placeCup(c, key) {
   const [k, v] = key.split(':');
@@ -916,6 +913,7 @@ function newCup(type, key) {
 }
 function dropOn(it, key) {
   if (key === 'knock2') key = 'knock';
+  if (it.startsWith('milk:')) drawer = null;
   const [k, v] = it.split(':'), [tk, tv] = key.split(':');
   if (k === 'stack') { newCup(v, key); return; }
   if (k === 'cup') {
@@ -1611,5 +1609,5 @@ openHome();
 requestAnimationFrame(frame);
 
 // Test hooks (used by automated checks)
-window.__bc = { tapAt, get picked() { return picked; }, get S() { return S; }, G, W, evaluate, specFor, spawnGuest, startShift, startTutorial, startPractice, tick, addXp, nextHint, dropOn, tapIt, dropTargets, nearestTarget, keyPos, serveCup, planFor, endShift, openMachine, machineAct, doHint };
+window.__bc = { tapAt, setDrawer: k => { drawer = k; liveScene(); }, get picked() { return picked; }, get S() { return S; }, G, W, evaluate, specFor, spawnGuest, startShift, startTutorial, startPractice, tick, addXp, nextHint, dropOn, tapIt, dropTargets, nearestTarget, keyPos, serveCup, planFor, endShift, openMachine, machineAct, doHint };
 }
