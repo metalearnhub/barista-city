@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Barista City</title>
+<meta name="claude:search" content="Barista City is a mobile café game where you play the barista: take orders from guests, grind and tamp, pull espresso shots, steam milk and pour latte art before the guests run out of patience. It teaches real coffee recipes and ratios, with equipment upgrades, quests, levels, rush hours, café music and coffee machine sounds. A time-management cooking sim like a restaurant tycoon game, themed entirely around coffee.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <button id="menuBtn" class="icon-btn" aria-label="Open menu">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div id="lvlBadge"><b id="lvlNum">1</b><span id="lvlBar"><i id="lvlFill"></i></span></div>
+    <div class="stat" id="coinStat"><svg viewBox="0 0 24 24" class="bean"><ellipse cx="12" cy="12" rx="7" ry="9.5"/><path d="M12 3c-3 5 3 13 0 18"/></svg><b id="coins">0</b></div>
+    <div class="stat" id="repStat"><svg viewBox="0 0 24 24" class="star"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg><b id="rep">3.0</b></div>
+    <div class="stat" id="clockStat"><b id="clock">7:00</b><span id="rushTag" hidden>Rush</span></div>
+    <button id="soundBtn" class="icon-btn" aria-label="Sound on or off">
+      <svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path id="soundWave" d="M16 8.5a5 5 0 010 7M18.5 6a8.5 8.5 0 010 12"/></svg>
+    </button>
+  </header>
+
+  <section id="scene" aria-label="Café counter"></section>
+
+  <section id="tickets" aria-label="Orders"></section>
+
+  <section id="work">
+    <div id="drinkBar">
+      <div id="cupMini"></div>
+      <div id="orderLine"><b id="orderName">No order selected</b><span id="orderMods">Tap a guest or ticket to start</span></div>
+      <button id="trashBtn" class="icon-btn" aria-label="Start this drink over">
+        <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg>
+      </button>
+      <button id="bellBtn" aria-label="Ring the bell and serve">
+        <svg viewBox="0 0 48 40"><path d="M6 32h36"/><path d="M10 30a14 14 0 0128 0z"/><circle cx="24" cy="13" r="3"/></svg>
+        <span>Serve</span>
+      </button>
+    </div>
+    <div id="coach"></div>
+    <div id="panel"></div>
+    <nav id="rail" aria-label="Stations"></nav>
+  </section>
+</div>
+
+<div id="drawer" hidden>
+  <div id="drawerBg"></div>
+  <aside id="drawerBox">
+    <h2>Barista City</h2>
+    <button data-go="home">Café home</button>
+    <button data-go="recipes">Recipe book</button>
+    <button data-go="shop">Equipment &amp; upgrades</button>
+    <button data-go="quests">Quests</button>
+    <button data-go="settings">Settings</button>
+  </aside>
+</div>
+
+<div id="sheet" hidden>
+  <div id="sheetBox">
+    <button id="sheetClose" class="icon-btn" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="sheetBody"></div>
+  </div>
+</div>
+
+<div id="toast" aria-live="polite"></div>
+
+<script src="data.js"></script>
+<script src="audio.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
