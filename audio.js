@@ -251,6 +251,8 @@ const SFX = (() => {
     }, 90);
   }
 
+  function pause() { if (ctx && ctx.state === 'running') ctx.suspend(); }
+  function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
   function setVol(k, v) { vols[k] = v; if (bus[k]) bus[k].gain.setTargetAtTime(v, now(), 0.05); }
   function mute(m) { muted = m; if (master) master.gain.setTargetAtTime(m ? 0 : 0.9, now(), 0.05); }
   function resumeLoops() { if (ambOn) ambience(true); if (musicOn) music(true); }
