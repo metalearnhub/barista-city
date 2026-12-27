@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Barista City</title>
-<meta name="claude:search" content="Barista City is a mobile café game where you play the barista behind the counter: grind, tamp, pull espresso shots, steam milk and pour latte art for several guests at once before they run out of patience. It teaches real coffee recipes and ratios, with equipment upgrades, quests, levels, rush hours, café music and coffee machine sounds. A time-management cooking sim like a restaurant tycoon game, themed entirely around coffee.">
+<meta name="claude:search" content="Barista City is a mobile café game where you play the barista behind the counter with your own hands: drag the portafilter to the grinder, tamp, lock it in, pull espresso shots, steam milk and pour latte art for several guests at once before they run out of patience. It teaches real coffee recipes and ratios, with equipment upgrades, quests, levels, rush hours, café music and coffee machine sounds. A time-management cooking sim like a restaurant tycoon game, themed entirely around coffee.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <div id="app">
@@ -25,17 +25,9 @@
   </header>
 
   <section id="scene" aria-label="Your bar, seen from behind the counter"></section>
-
   <section id="tray">
-    <div id="hint" role="status"><span id="hintIco"><svg viewBox="0 0 24 24"><path d="M12 3v14M6 11l6 6 6-6"/></svg></span><span id="hintText"></span></div>
-    <div id="orderBar">
-      <div id="orderLine"><b id="orderName">No order selected</b><span id="orderMods"></span></div>
-      <button id="bellBtn" aria-label="Ring the bell and serve">
-        <svg viewBox="0 0 48 40"><path d="M6 32h36"/><path d="M10 30a14 14 0 0128 0z"/><circle cx="24" cy="13" r="3"/></svg>
-        <span>Serve</span>
-      </button>
-    </div>
-    <div id="steps"></div>
+    <div id="hint" role="status"><span id="hintIco"><svg viewBox="0 0 24 24"><path d="M12 3v14M6 11l6 6 6-6"/></svg></span><span id="hintText"></span><button id="goBtn" class="big" hidden>Open the café</button></div>
+    <div id="choiceBox" hidden></div>
   </section>
 </div>
 
@@ -60,8 +52,8 @@
 
 <div id="toast" aria-live="polite"></div>
 
-<script src="data.js?v=10"></script>
-<script src="audio.js?v=10"></script>
-<script src="game.js?v=10"></script>
+<script src="data.js?v=11"></script>
+<script src="audio.js?v=11"></script>
+<script src="game.js?v=11"></script>
 </body>
 </html>
