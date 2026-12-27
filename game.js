@@ -695,6 +695,9 @@ function liveScene() {
       s += `<g data-it="${c.it}"><rect x="${c.x - c.cw / 2 + 3}" y="${c.y - c.ch * 0.66 + 2}" width="${c.cw - 6}" height="${c.ch - 4}" rx="10" fill="${on ? 'rgba(242,182,50,.22)' : 'rgba(255,255,255,.05)'}" stroke="${on ? '#f2b632' : 'rgba(255,255,255,.12)'}" stroke-width="2"/>${trayArt(c.it, c.x, c.y, Math.min(1.4, c.ch / 92))}${itemLabel(trayLabel(c.it), c.x, c.y + 16)}</g>`;
     }
   }
+  // what you're holding from a tray: shown on its tray button, nothing covers the bar
+  if (picked && drawerOf(picked.it)) { const d = DRAWERS.find(x => x.k === drawerOf(picked.it));
+    s += `<rect class="pickring" x="${d.x - 36}" y="534" width="72" height="66" rx="12"/><g transform="translate(0,-6)">${trayArt(picked.it, d.x, 548, 0.7)}</g>`; }
   // drop targets while holding something
   if (holding) for (const t of dropTargets(holding)) s += `<circle class="target${drag && drag.over === t.key ? ' over' : ''}" cx="${t.x}" cy="${t.y}" r="${Math.min(34, t.r * 0.55)}"/>`;
   // picked source highlight (static items)
@@ -770,7 +773,7 @@ function onMove(e) {
   if (!drag || e.pointerId !== drag.id) return;
   const [x, y] = svgPoint(e); drag.x = x; drag.y = y; drag.clx = e.clientX; drag.cly = e.clientY;
   if (!drag.moved && Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy0) > 5 && DRAGGABLE.test(drag.it) && canPick(drag.it)) {
-    drag.moved = true; picked = null; $('dragL').innerHTML = dragArt(drag.it); SFX.play('tap'); if (navigator.vibrate) try { navigator.vibrate(8); } catch (er) {}
+    drag.moved = true; picked = null; if (drawerOf(drag.it)) drawer = null; $('dragL').innerHTML = dragArt(drag.it); SFX.play('tap'); if (navigator.vibrate) try { navigator.vibrate(8); } catch (er) {}
   }
   if (drag.moved) {
     $('dragL').setAttribute('transform', `translate(${x.toFixed(1)},${(y - 30).toFixed(1)})`);
@@ -820,7 +823,10 @@ function tapAt(it, x, y) {
     if (picked.it === it) { picked = null; SFX.play('tap'); return; }
   }
   if (/^(pf|cup|pit)(:|$)/.test(it) && canPick(it) && !quickTap(it)) { picked = { it }; W.sel = it.startsWith('cup:') ? cupById(it.split(':')[1]) : W.sel; SFX.play('tap'); if (it.startsWith('cup:')) { const o = orderOf(W.sel); if (o) showRecipe(o); } return; }
-  if (/^(syr|top)/.test(it) && !(W.sel && W.cups.includes(W.sel))) { picked = { it }; SFX.play('tap'); toast('Now tap a cup to add it'); return; }
+  if (drawerOf(it) && !it.startsWith('milk:')) {   // take it out of the tray; the tray closes so every cup is in view
+    drawer = null;
+    picked = { it }; SFX.play('tap'); toast(`Holding ${trayLabel(it).replace('&amp;', '&')}. Tap a cup to add it.`); return;
+  }
   picked = null;
   tapIt(it);
 }
