@@ -150,16 +150,11 @@ const GEAR = [
     { name: 'Clip-on thermometer', cost: 70, text: 'Milk temperature within 2 °C. Milk stays fresh a little longer.' },
     { name: 'Auto-stop steam wand', cost: 520, text: 'Perfect temperature every time. Steamed milk stays fresh twice as long.' }
   ]},
-  { id: 'counter', group: 'Café', name: 'Tables', tiers: [
-    { name: '3 tables', cost: 0, text: 'Seats for 3 guests at a time.' },
-    { name: '4 tables', cost: 150, text: 'One more table on the floor.' },
-    { name: '5 tables', cost: 420, text: 'Busy café energy.' },
-    { name: '6 tables', cost: 950, text: 'A full house.' }
-  ]},
-  { id: 'shoes', group: 'Café', name: 'Barista shoes', tiers: [
-    { name: 'Work clogs', cost: 0, text: 'Comfortable, not fast.' },
-    { name: 'Running sneakers', cost: 140, text: 'Walk 20% faster.' },
-    { name: 'Roller skates', cost: 480, text: 'Glide 45% faster across the café.' }
+  { id: 'counter', group: 'Café', name: 'Counter space', tiers: [
+    { name: '3 spots at the counter', cost: 0, text: 'Up to 3 guests and 3 cups on your counter.' },
+    { name: '4 spots', cost: 150, text: 'One more guest and cup.' },
+    { name: '5 spots', cost: 420, text: 'Busy café energy.' },
+    { name: '6 spots', cost: 950, text: 'A full house.' }
   ]},
   { id: 'decor', group: 'Café', name: 'Cozy decor', tiers: [
     { name: 'Bare walls', cost: 0, text: '' },
