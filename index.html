@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=24">
+<link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 <div id="app">
@@ -45,6 +45,7 @@
     <button data-go="shop">Equipment &amp; upgrades</button>
     <button data-go="quests">Quests</button>
     <button data-go="settings">Settings &amp; tutorial</button>
+    <button id="artCalMenu">Latte art controls</button>
     <button id="installBtn" hidden>Install the app</button>
   </aside>
 </div>
@@ -59,9 +60,9 @@
 <div id="machineBox" hidden></div>
 <div id="toast" aria-live="polite"></div>
 
-<script src="data.js?v=24"></script>
-<script src="audio.js?v=24"></script>
-<script src="game.js?v=24"></script>
+<script src="data.js?v=25"></script>
+<script src="audio.js?v=25"></script>
+<script src="game.js?v=25"></script>
 <script>
 // Installable app + offline play
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
