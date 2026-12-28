@@ -227,9 +227,9 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 #pauseBox p{margin:6px 0 14px;line-height:1.4}
 #pauseBox .big{width:100%}
 #pauseBtn svg{stroke-width:3.2}
-#artBox{position:fixed;inset:0;z-index:55;background:#1a0f0a;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;color:#fff6e6;touch-action:none;overflow:auto}
+#artBox{position:fixed;inset:0;z-index:55;background:#1a0f0a;display:block;color:#fff6e6;touch-action:pan-y;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 #artBox[hidden]{display:none}
-#artBox .artCard{max-width:380px;width:100%;padding:18px;text-align:center;margin:auto}
+#artBox .artCard{max-width:380px;width:100%;padding:18px;text-align:center;margin:0 auto}
 #artBox h2{font-family:'Baloo 2',sans-serif;font-size:24px;margin:4px 0 6px}
 #artBox p{line-height:1.4;margin:6px 0 10px}
 #artBox .artPats{display:flex;gap:8px;justify-content:center;margin:8px 0}
@@ -255,7 +255,6 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 #artBox .big.alt{background:#c0563a}
 #artBox .pair .big{margin-top:8px}
 #artBox h3{font-family:'Baloo 2',sans-serif;font-size:18px;margin:16px 0 2px;text-align:left}
-#artBox #calCamCv{width:192px;height:144px;border-radius:12px;border:2px solid #7a5a3a;display:block;margin:6px auto;background:#000}
 #artBox .artCamTip{position:absolute;left:14px;right:14px;bottom:72px;background:rgba(0,0,0,.55);border-radius:12px;padding:8px 10px;font-size:14px;text-align:center}
 #artBox .holdPic{position:relative;width:200px;height:150px;margin:10px auto;perspective:420px}
 #artBox .holdPhone{position:absolute;left:72px;top:18px;width:56px;height:108px;border-radius:12px;background:#2c2f33;border:3px solid #8a949c;display:flex;align-items:center;justify-content:center;transform-style:preserve-3d}
@@ -269,3 +268,11 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 #artBox .holdMeter i{position:absolute;left:64%;width:28%;top:0;bottom:0;background:#2aa392;border-radius:8px;opacity:.7}
 #artBox .holdMeter b{position:absolute;top:-4px;width:6px;height:22px;margin-left:-3px;background:#fff;border-radius:3px;left:50%}
 @media (prefers-reduced-motion:reduce){#artBox .holdPic .holdPhone{animation:none;transform:rotateZ(90deg)}#artBox .holdPic.up .holdPhone{transform:rotateY(26deg)}}
+#artBox .calTabs{display:flex;gap:6px;margin:6px 0 10px}
+#artBox .calTabs button{flex:1;min-height:44px;border-radius:12px;border:2px solid #7a5a3a;background:transparent;color:#fff6e6;font-weight:800}
+#artBox .calTabs button.on{background:#2aa392;border-color:#2aa392}
+#artBox .calPrev{position:relative;width:100%;max-width:360px;margin:6px auto}
+#artBox .calPrev canvas{width:100%;height:auto;aspect-ratio:4/3;display:block;border-radius:12px;border:2px solid #7a5a3a;background:#000;touch-action:none}
+#artBox .calPrev .big{position:absolute;left:15%;right:15%;top:50%;width:70%;transform:translateY(-50%);margin:0}
+#artBox .calBar{position:sticky;bottom:0;padding:10px 18px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,#1a0f0a 30%);max-width:380px;margin:0 auto}
+#artBox .calBar .big{margin:0}
