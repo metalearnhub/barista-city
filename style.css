@@ -220,3 +220,10 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
   #gstrip{width:40%;max-height:none;align-self:flex-start}
   #sceneWrap{flex:1 1 auto;min-width:0}
 }
+#pauseBox{position:fixed;inset:0;z-index:60;background:rgba(20,12,8,.72);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:24px}
+#pauseBox[hidden]{display:none}
+#pauseBox .pcard{background:#2a1a12;border:2px solid #c9a27a;border-radius:18px;padding:22px 20px;max-width:340px;width:100%;text-align:center;color:#fff6e6}
+#pauseBox h2{margin:0 0 8px;font-family:'Baloo 2',sans-serif;font-size:30px}
+#pauseBox p{margin:6px 0 14px;line-height:1.4}
+#pauseBox .big{width:100%}
+#pauseBtn svg{stroke-width:3.2}
