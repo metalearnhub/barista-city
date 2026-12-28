@@ -1860,7 +1860,7 @@ function artOrientTick() {
 }
 function artGoPour(cam) { const a = art; clearInterval(a.oiv); artStart(cam && artCam.on); }
 function artStart(cam) {
-  const a = art, el = $('artBox'), N = ART_N; a.cam = !!cam && artCam.on; a.high = false; a.camMiss = 0; a.sensor = artSensor.has; a.oErr = 0; a.oT = 0; a.wrongWay = false;
+  const a = art, el = $('artBox'), N = ART_N; a.cam = !!cam && artCam.on; a.high = false; a.camMiss = 0; a.sensor = artSensor.has; a.oErr = 0; a.oT = 0; a.wrongWay = false; a.el = null; a.final = null; a.reveal = null; a.stepShown = null;
   a.stage = 'pour'; a.F = new Float32Array(N * N); a.U = new Float32Array(N * N); a.V = new Float32Array(N * N);
   a.F2 = new Float32Array(N * N); a.U2 = new Float32Array(N * N); a.V2 = new Float32Array(N * N);
   a.I = new Int16Array(N * N); a.I2 = new Int16Array(N * N); a.pulse = 1; a.log = []; a.lastFlip = 0; a.knocks = 0; a.P = null;
@@ -1911,7 +1911,7 @@ function artFrame(now) {
   a.raf = requestAnimationFrame(artFrame);
 }
 function artStep(dt) {
-  const a = art, N = ART_N, F = a.F, U = a.U, V = a.V, I = a.I; a.t += dt;
+  const a = art; a.t += dt;
   const tx = artSensor.tx, ty = artSensor.ty;
   a.slosh[0] += (tx - a.slosh[0]) * Math.min(1, dt * 5); a.slosh[1] += (ty - a.slosh[1]) * Math.min(1, dt * 5);
   let held = true;
@@ -1919,62 +1919,37 @@ function artStep(dt) {
     const h = artHold(a.target); a.wrongWay = !h.axisOk; held = !a.wrongWay;
     if (a.pour && held) { const want = 22 * (1 - a.fill); a.oErr += Math.max(0, Math.abs(h.tilt - want) - 9) * dt; a.oT += dt; }
   }
-  const inCup = Math.hypot(a.sx, a.sy) < 0.97, pouring = a.pour && inCup && held, close = a.fill >= 0.5 && !a.high;
-  const speed = Math.hypot(a.pvx, a.pvy);
+  const inCup = Math.hypot(a.sx, a.sy) < 0.97, pouring = a.pour && inCup && held;
+  const speed = Math.hypot(a.pvx, a.pvy), E = a.el || (a.el = { blobs: [], ribs: [], pull: [], closeT: 0, highT: 0 });
   if (pouring) {
     a.fill = Math.min(1, a.fill + dt * 0.115);
-    if (!close) a.base = Math.min(1, a.base + dt * 0.25);            // high pour: milk dives under the crema
+    if (a.fill < 0.5) a.base = Math.min(1, a.base + dt * 0.25);         // high pour first: milk dives under the crema
+    else if (a.high) { E.highT += dt; a.base = Math.min(1, a.base + dt * 0.25); }   // still high: it keeps sinking
     else {
-      // a new layer starts when the pour restarts, the wiggle turns, or a fast pull begins
-      if (!a.wasPouring) { a.pulse++; a.burstAt = a.t; }
-      if (Math.abs(a.pvx) > 0.4 && Math.sign(a.pvx) !== a.lastSx && a.t - a.lastFlip > 0.1) { a.lastSx = Math.sign(a.pvx); a.lastFlip = a.t; a.pulse++; }
-      if (speed > 1.5 && !a.fast) a.pulse++;
-      a.fast = speed > 1.5;
+      E.closeT += dt;
+      if (!a.wasPouring) a.pulse++;
+      const flip = Math.abs(a.pvx) > 0.4 && Math.sign(a.pvx) !== a.lastSx && a.t - a.lastFlip > 0.1;
+      if (flip) { a.lastSx = Math.sign(a.pvx); a.lastFlip = a.t; a.pulse++; if (speed < 3.5 && Math.abs(a.pvy) < 1.2) E.ribs.push({ x: a.sx, y: a.sy, s: a.lastSx }); }
       a.log.push({ t: a.t, x: a.sx, y: a.sy, vx: a.pvx, vy: a.pvy, s: speed });
-      const gx = (a.sx + 1) / 2 * (N - 1), gy = (a.sy + 1) / 2 * (N - 1), r = N * 0.045, r2 = N * 0.16, rb = N * 0.045, R = Math.ceil(r2 * 2.3);
-      const dep = dt * ART_DEP / (1 + Math.max(0, speed - 1.6) * 1.2), pull = speed > 0.25;
-      for (let y = Math.max(0, gy - R | 0); y < Math.min(N, gy + R + 1); y++) for (let x = Math.max(0, gx - R | 0); x < Math.min(N, gx + R + 1); x++) {
-        const dx = x - gx, dy = y - gy, d2 = dx * dx + dy * dy, i = y * N + x, d = Math.sqrt(d2) || 1;
-        const wDep = Math.exp(-d2 / (r * r)), wPush = Math.exp(-d2 / (r2 * r2)), wBand = Math.exp(-d2 / (rb * rb));
-        const before = F[i]; F[i] = Math.min(1.3, F[i] + dep * wDep);
-        if ((before < 0.25 && F[i] >= 0.25) || wDep > 0.55) I[i] = a.pulse;
-        const burst = a.t - (a.burstAt || -9) < 0.35 ? 1 : 1, rad = ART_PUSH * burst * dt * wPush * (1 / (1 + speed));                 // fresh milk pushes older foam outward
-        U[i] += dx / d * rad * N / 10; V[i] += dy / d * rad * N / 10;
-        if (pull) { const k = wBand * Math.min(1, dt * 18); U[i] += (a.pvx * N / 2 - U[i]) * k; V[i] += (a.pvy * N / 2 - V[i]) * k; }   // the stream drags foam with it
+      if (speed > 1 && Math.abs(a.pvy) > Math.abs(a.pvx) * 1.5) E.pull.push([a.sx, a.sy]);   // the pull-through
+      else if (speed < 0.6) {                                                                  // holding still: a white blob grows
+        let b = E.blobs[E.blobs.length - 1];
+        if (!b || b.pulse !== a.pulse && Math.hypot(b.x - a.sx, b.y - a.sy) > 0.06 || Math.hypot(b.x - a.sx, b.y - a.sy) > 0.18) { b = { x: a.sx, y: a.sy, r: 0.05, pulse: a.pulse }; E.blobs.push(b); }
+        b.r = Math.min(0.62, b.r + dt * 0.26 / (1 + b.r * 2));
+        for (const o of E.blobs) if (o !== b) { const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy) || 1; o.x += dx / d * dt * 0.06; o.y += dy / d * dt * 0.06; o.r = Math.min(0.7, o.r + dt * 0.03); }
       }
     }
   }
-  a.wasPouring = pouring && close;
-  const gxv = tx * 7 * dt, gyv = ty * 7 * dt;                                    // tilt: the surface drifts downhill
-  for (let i = 0; i < N * N; i++) { U[i] += gxv; V[i] += gyv; }
-  const F2 = a.F2, U2 = a.U2, V2 = a.V2, I2 = a.I2;
-  const samp = (A, x, y) => { x = clamp(x, 0, N - 1.001); y = clamp(y, 0, N - 1.001); const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * N + x0; return (A[i] * (1 - fx) + A[i + 1] * fx) * (1 - fy) + (A[i + N] * (1 - fx) + A[i + N + 1] * fx) * fy; };
-  const c0 = (N - 1) / 2, rr = c0 * 0.96;
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const i = y * N + x, dx = x - c0, dy = y - c0;
-    if (dx * dx + dy * dy > rr * rr) { F2[i] = F[i] * 0.97; U2[i] = 0; V2[i] = 0; I2[i] = I[i]; continue; }
-    const bx = x - U[i] * dt, by = y - V[i] * dt;
-    F2[i] = samp(F, bx, by); U2[i] = samp(U, bx, by); V2[i] = samp(V, bx, by);
-    { const x0 = clamp(bx, 0, N - 2) | 0, y0 = clamp(by, 0, N - 2) | 0, j = y0 * N + x0; let jb = j; for (const q of [j + 1, j + N, j + N + 1]) if (F[q] > F[jb]) jb = q; I2[i] = I[jb]; }
-  }
-  const damp = Math.pow(a.settle > 0 ? 0.01 : 0.12, dt);
-  for (let i = 0; i < N * N; i++) { F[i] = F2[i]; U[i] = U2[i] * damp; V[i] = V2[i] * damp; I[i] = I2[i]; }
-  if (a.settle > 0) {                                                            // knock: milk settles, edges get crisp
-    a.settle = Math.max(0, a.settle - dt * 2.5);
-    for (let i = 0; i < N * N; i++) { const v = F[i]; F[i] = clamp(v + (v > 0.4 ? 1 : -1) * dt * 0.9 * (v > 0.04 ? 1 : 0), 0, 1.3); }
-  }
-  // steps text, progress
-  const area = artArea();
-  const step = a.fill < 0.5 ? 0 : area < 0.1 ? 1 : 2;
-  const stepKey = a.wrongWay ? -1 : step;
-  if (stepKey !== a.stepShown) { a.stepShown = stepKey; const t = $('artStep'); if (t) t.textContent = a.wrongWay ? (ART_HOLD[a.target].side ? 'Turn the phone sideways to keep pouring.' : 'Turn the phone upright to keep pouring.') : ART_STEPS[a.target][step]; }
+  a.wasPouring = pouring && a.fill >= 0.5 && !a.high;
+  if (a.settle > 0) a.settle = Math.max(0, a.settle - dt * 2.5);
+  const step = a.fill < 0.5 ? 0 : E.closeT < 1 ? 1 : 2, stepKey = a.wrongWay ? -1 : a.high && a.fill >= 0.5 && a.pour ? -2 : step;
+  if (stepKey !== a.stepShown) { a.stepShown = stepKey; const t = $('artStep'); if (t) t.textContent = a.wrongWay ? (ART_HOLD[a.target].side ? 'Turn the phone sideways to keep pouring.' : 'Turn the phone upright to keep pouring.') : stepKey === -2 ? 'Too high: bring the pitcher close so the white lands on top.' : ART_STEPS[a.target][step]; }
   const fb = $('artFillBar'); if (fb) fb.style.width = (a.fill * 100).toFixed(0) + '%';
   const dn = $('artDone'); if (dn) dn.disabled = a.fill < 0.8;
   if (a.fill >= 1 && !a.pour) artFinish();
   if (a.fill >= 1 && a.pour && !a.fullAt) a.fullAt = a.t;
   if (a.fullAt && a.t - a.fullAt > 0.6) artFinish();
 }
-function artArea() { const a = art, N = ART_N; let n = 0; for (let i = 0; i < N * N; i++) if (a.F[i] > 0.28) n++; return n / (N * N * 0.74); }
 function artDraw() {
   const a = art, cv = a.cv, x = cv.getContext && cv.getContext('2d'), N = ART_N, g = artGeo(); if (!x) return;
   x.clearRect(0, 0, g.w, g.h);
@@ -1983,28 +1958,21 @@ function artDraw() {
   x.fillStyle = '#fbf8f2'; x.beginPath(); x.arc(g.cx, g.cy, g.R * 1.1, 0, 7); x.fill();
   x.strokeStyle = '#d9cfbf'; x.lineWidth = g.R * 0.03; x.stroke();
   x.fillStyle = '#fbf8f2'; x.beginPath(); x.ellipse(g.cx + g.R * 1.22, g.cy, g.R * 0.16, g.R * 0.3, 0, 0, 7); x.fill(); x.stroke();
-  // the drink surface
-  const img = a.off.getContext('2d').createImageData(N, N), D = img.data;
-  const cr = [120 - a.base * 28, 70 - a.base * 10, 38 + a.base * 8], hi = [196, 150, 106];
-  for (let y = 0; y < N; y++) for (let x2 = 0; x2 < N; x2++) {
-    const i = y * N + x2, f = clamp(a.F[i], 0, 1), dx = x2 - N / 2, dy = y - N / 2, rim = Math.hypot(dx, dy) / (N / 2);
-    const ring = clamp((rim - 0.7) * 2.2, 0, 1), n = ((x2 * 13 + y * 7) % 5) * 1.5;
-    const br = [cr[0] + (hi[0] - cr[0]) * ring * 0.6 + n, cr[1] + (hi[1] - cr[1]) * ring * 0.6 + n, cr[2] + (hi[2] - cr[2]) * ring * 0.6];
-    const q = clamp((f - 0.12) / 0.26, 0, 1); let fe = q * q * (3 - 2 * q);
-    if (f > 0.25 && x2 < N - 1 && y < N - 1) { const I = a.I; if ((I[i] !== I[i + 1] && a.F[i + 1] > 0.25) || (I[i] !== I[i + N] && a.F[i + N] > 0.25)) fe *= 0.3; }
-    D[i * 4] = br[0] + (252 - br[0]) * fe; D[i * 4 + 1] = br[1] + (246 - br[1]) * fe; D[i * 4 + 2] = br[2] + (232 - br[2]) * fe; D[i * 4 + 3] = 255;
-  }
-  a.off.getContext('2d').putImageData(img, 0, 0);
+  // the drink surface: crema, then the milk shapes you have poured so far (or the final art)
   const lvl = 0.55 + a.fill * 0.45, sr = g.R * (0.78 + lvl * 0.22);
-  const ox = a.slosh[0] * g.R * 0.08, oy = a.slosh[1] * g.R * 0.08;
   x.save(); x.beginPath(); x.arc(g.cx, g.cy, sr, 0, 7); x.clip();
-  x.fillStyle = '#5a3320'; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2);
-  x.imageSmoothingEnabled = true; x.drawImage(a.off, g.cx - g.R + ox, g.cy - g.R + oy, g.R * 2, g.R * 2);
-  // tilt: the liquid piles up on the low side
+  const cg = x.createRadialGradient(g.cx, g.cy, sr * 0.2, g.cx, g.cy, sr);
+  const b0 = a.base; cg.addColorStop(0, `rgb(${110 + b0 * 40},${62 + b0 * 30},${34 + b0 * 22})`); cg.addColorStop(0.75, `rgb(${128 + b0 * 30},${76 + b0 * 24},${40 + b0 * 18})`); cg.addColorStop(1, '#c49a6c');
+  x.fillStyle = cg; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2);
   const gr = x.createLinearGradient(g.cx - a.slosh[0] * sr, g.cy - a.slosh[1] * sr, g.cx + a.slosh[0] * sr, g.cy + a.slosh[1] * sr);
-  gr.addColorStop(0, 'rgba(0,0,0,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0.08)');
+  gr.addColorStop(0, 'rgba(0,0,0,0.16)'); gr.addColorStop(1, 'rgba(255,255,255,0.07)');
   x.fillStyle = gr; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2);
-  if (a.ghost) {
+  const ox = a.slosh[0] * g.R * 0.06, oy = a.slosh[1] * g.R * 0.06;
+  x.save(); x.translate(ox, oy);
+  if (a.final) artPaint(x, g, a.final, a.reveal == null ? 1 : a.reveal);
+  if (!a.final || a.reveal < 1) { x.globalAlpha = a.final ? 1 - a.reveal : 1; artPaintLive(x, g, a); x.globalAlpha = 1; }
+  x.restore();
+  if (a.ghost && !a.final) {
     if (!a.ghostCv) { const gc = a.ghostCv = document.createElement('canvas'); gc.width = gc.height = N; const gx = gc.getContext('2d'), im = gx.createImageData(N, N);
       for (let i = 0; i < N * N; i++) { const e = a.tpl[i] && !(a.tpl[i - 1] && a.tpl[i + 1] && a.tpl[i - N] && a.tpl[i + N]); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = e ? 230 : a.tpl[i] ? 40 : 0; }
       gx.putImageData(im, 0, 0); }
@@ -2034,19 +2002,69 @@ function artDraw() {
 }
 function artFinish() {
   const a = art; if (!a || a.stage !== 'pour') return;
-  a.stage = 'done'; cancelAnimationFrame(a.raf); if (a.h) { a.h.stop(); a.h = null; } artCamOff();
-  const res = artScore(a);
-  const el = $('artBox'), good = res && res.score >= 0.7;
-  SFX.play(good ? 'sparkle' : 'glass');
+  a.stage = 'reveal'; cancelAnimationFrame(a.raf); if (a.h) { a.h.stop(); a.h = null; } artCamOff();
+  const res = artScore(a); a.res = res; a.final = res.spec; a.reveal = 0;
+  SFX.play(res.score >= 0.7 ? 'sparkle' : 'glass');
+  const t0 = performance.now();
+  const anim = now => { if (!art || art !== a) return; a.reveal = Math.min(1, (now - t0) / 800); artDraw(); if (a.reveal < 1) a.raf = requestAnimationFrame(anim); else artResult(); };
+  if (window.__bcNoRaf || !a.cv.getContext) { a.reveal = 1; artResult(); } else a.raf = requestAnimationFrame(anim);
+}
+function artResult() {
+  const a = art; if (!a) return; a.stage = 'done'; const res = a.res, el = $('artBox');
   let pic = ''; try { artDraw(); pic = a.cv.getContext && a.cv.getContext('2d') ? a.cv.toDataURL('image/png') : ''; } catch (e) {}
-  const miss = res && a.need && res.pattern !== a.need;
+  const name = res.art ? LATTE_ART[res.pattern].name : res.spec.kind === 'sunk' ? 'No art' : `${LATTE_ART[res.pattern].name} that didn't form`;
   el.innerHTML = `<div class="artCard">${pic ? `<img class="artPic" src="${pic}" alt="Your latte art">` : ''}
-    <h2>${res ? `${LATTE_ART[res.pattern].name} ${Math.round(res.score * 100)}%` : 'No art showed up'}</h2>
-    <p>${!res ? 'The milk sank in. Pour closer and slower after the cup is half full.' : miss ? `That looks like a ${LATTE_ART[res.pattern].name.toLowerCase()}, but ${a.o ? a.o.name : 'the guest'} asked for a ${LATTE_ART[a.need].name.toLowerCase()}.` : res.orient < 0.6 ? 'Tip the cup toward the pitcher at the start, then level it out as the cup fills.' : res.gesture && res.gesture.pull < 0.3 ? 'Finish with a quick swipe through the middle to shape it.' : res.score >= 0.85 ? 'Beautiful pour.' : res.score >= 0.6 ? 'Nice shape. Knock the cup to tighten the edges.' : 'It is there, but loose. Keep the pitcher close and move with purpose.'}
-    ${res && !a.need && !a.practice ? ' Extra tip when you serve it.' : ''}</p>
+    <h2>${name} ${res.art ? Math.round(res.score * 100) + '%' : ''}</h2>
+    <p>${res.why}${res.art && !a.need && !a.practice ? ' Extra tip when you serve it.' : ''}</p>
     <button class="big" id="artOk">Done</button><button class="ghost" id="artAgain">Pour again</button></div>`;
-  $('artOk').onclick = () => artClose(res, false);
-  $('artAgain').onclick = async () => { a.fill = 0; a.base = 0; a.fullAt = null; const cam = a.cam && await artCamOn(); artStart(cam); };
+  $('artOk').onclick = () => artClose(res.art ? res : null, false);
+  $('artAgain').onclick = async () => { a.fill = 0; a.base = 0; a.fullAt = null; a.final = null; a.reveal = null; a.el = null; const cam = a.cam && await artCamOn(); artStart(cam); };
+}
+// ---------- drawing the milk ----------
+const ART_WHITE = '#fdf8ee';
+function artPaintLive(x, g, a) {
+  const E = a.el; if (!E) return; const P = (u, v) => [g.cx + u * g.R, g.cy + v * g.R];
+  if (E.highT > 0.4) { x.fillStyle = 'rgba(250,240,225,0.18)'; for (let i = 0; i < 5; i++) { const [px, py] = P(Math.sin(i * 2.1) * 0.4, Math.cos(i * 1.7) * 0.35); x.beginPath(); x.arc(px, py, g.R * (0.08 + i % 3 * 0.03), 0, 7); x.fill(); } }
+  x.fillStyle = ART_WHITE; x.shadowColor = 'rgba(255,248,235,0.7)'; x.shadowBlur = g.R * 0.04;
+  E.blobs.forEach((b, i) => { const [px, py] = P(b.x, b.y); x.beginPath(); x.arc(px, py, b.r * g.R, 0, 7); x.fill();
+    if (i < E.blobs.length - 1) { x.shadowBlur = 0; x.strokeStyle = 'rgba(150,95,55,0.55)'; x.lineWidth = g.R * 0.015; x.beginPath(); x.arc(px, py, b.r * g.R * 0.78, 0, 7); x.stroke(); x.shadowBlur = g.R * 0.04; } });
+  x.strokeStyle = ART_WHITE; x.lineCap = 'round';
+  for (const r of E.ribs) { const [px, py] = P(r.x, r.y); x.lineWidth = g.R * 0.05; x.beginPath(); x.moveTo(px - g.R * 0.14, py - g.R * 0.03); x.quadraticCurveTo(px, py + g.R * 0.07, px + g.R * 0.14, py - g.R * 0.03); x.stroke(); }
+  if (E.pull.length > 1) { x.lineWidth = g.R * 0.035; x.beginPath(); E.pull.forEach(([u, v], i) => { const [px, py] = P(u, v); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); }
+  x.shadowBlur = 0;
+}
+// a clean standard latte art, bent by the mistakes in the spec
+function artPaint(x, g, sp, p) {
+  const R = g.R, X = g.cx + sp.cx * R, Y = g.cy + sp.cy * R; p = clamp(p, 0, 1);
+  x.save(); x.globalAlpha = p; x.translate(X, Y); x.rotate(sp.rot || 0); const sc = 0.9 + 0.1 * p; x.scale(sc, sc);
+  x.fillStyle = ART_WHITE; x.strokeStyle = ART_WHITE; x.shadowColor = 'rgba(255,248,235,0.7)'; x.shadowBlur = R * 0.04; x.lineCap = 'round';
+  const lop = sp.lop || 0, L = u => u < 0 ? u * (1 + lop) : u * (1 - lop);
+  const heart = (S, oy, round) => { x.beginPath(); for (let i = 0; i <= 64; i++) { const t = i / 64 * Math.PI * 2;
+      let hx = 16 * Math.sin(t) ** 3, hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+      if (round) { hx = 15 * Math.sin(t); hy = -15 * Math.cos(t); }
+      const px = L(hx) * S / 16, py = hy * S / 16 + oy; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.closePath(); x.fill(); };
+  const crescent = (rx, ry, oy) => { x.beginPath(); x.ellipse(0, oy, rx * (1 - lop * 0.5), ry, 0, -0.2, Math.PI + 0.2); x.ellipse(0, oy - ry * 0.42, rx * 0.8, ry * 0.8, 0, Math.PI + 0.32, -0.32, true); x.closePath(); x.fill(); };
+  const S = sp.size * R;
+  if (sp.kind === 'sunk') {
+    x.globalAlpha = p * 0.28; for (let i = 0; i < 6; i++) { x.beginPath(); x.arc(Math.sin(i * 2.3) * R * 0.35, Math.cos(i * 1.9) * R * 0.3, R * (0.07 + (i % 3) * 0.035), 0, 7); x.fill(); }
+  } else if (sp.kind === 'heart') {
+    heart(S, -S * 0.05, !sp.pull);
+    if (sp.pull) { x.shadowBlur = 0; x.lineWidth = R * 0.022; x.beginPath(); x.moveTo(0, -S * 0.55); x.quadraticCurveTo(L(S * 0.02), S * 0.4, 0, S * 1.08); x.stroke(); }
+  } else if (sp.kind === 'tulip') {
+    const n = Math.max(1, sp.layers), step = S * 0.5, base = S * 0.25 * (n - 1);
+    for (let i = 0; i < n; i++) { const k = 1 - i * 0.14, oy = base + S * 0.1 - i * step;
+      if (i === n - 1) heart(S * 0.62 * k, oy - S * 0.12, !sp.pull); else crescent(S * 0.82 * k, S * 0.55 * k, oy); }
+    if (sp.pull) { x.shadowBlur = 0; x.lineWidth = R * 0.02; x.beginPath(); x.moveTo(0, base - (n - 1) * step - S * 0.45); x.lineTo(0, base + S * 0.75); x.stroke(); }
+  } else if (sp.kind === 'rosetta') {
+    const n = Math.max(2, sp.leaves), len = S * 2.1, top = -len * 0.5;
+    for (let i = 0; i < n; i++) { const t = i / (n - 1), yy = top + t * len * 0.92, w = S * 0.75 * Math.sin(Math.PI * (0.12 + 0.8 * t)) * (0.55 + 0.45 * t);
+      x.lineWidth = R * (0.045 + 0.02 * t); x.beginPath(); const gap = sp.pull ? 0 : R * 0.03;
+      x.moveTo(L(-w), yy - w * 0.25); x.quadraticCurveTo(-gap, yy + w * 0.35, -gap, yy + w * 0.12); x.stroke();
+      x.beginPath(); x.moveTo(gap, yy + w * 0.12); x.quadraticCurveTo(gap, yy + w * 0.35, L(w), yy - w * 0.25); x.stroke(); }
+    x.beginPath(); x.arc(0, top - S * 0.08, S * 0.13, 0, 7); x.fill();
+    if (sp.pull) { x.shadowBlur = 0; x.lineWidth = R * 0.02; x.beginPath(); x.moveTo(0, top - S * 0.08); x.lineTo(0, top + len + S * 0.1); x.stroke(); }
+  }
+  x.restore();
 }
 function artTemplate(k) {
   const N = ART_N, m = new Uint8Array(N * N);
@@ -2065,46 +2083,67 @@ function artTemplate(k) {
   return m;
 }
 function artGesture(a) {
-  const L = a.log; if (L.length < 5) return { heart: 0, tulip: 0, rosetta: 0, pull: 0 };
-  // the pull-through: longest fast run in the last part of the pour
+  const L = a.log, z = { heart: 0, tulip: 0, rosetta: 0, pull: 0, ang: 0, off: 0, dwell: 0, blobs: 0, wig: 0 }; if (L.length < 5) return z;
+  // the pull-through: the longest quick, straight run in the later part of the pour
   let best = null, cur = null;
-  for (let k = 0; k < L.length; k++) { const e = L[k], prev = L[k - 1], cont = prev && e.t - prev.t < 0.06 && (e.vx * prev.vx + e.vy * prev.vy) > 0.6 * e.s * prev.s;
-    if (e.s > 1.3) { if (!cur || !cont) cur = { a: k, b: k }; else cur.b = k; if (!best || cur.b - cur.a > best.b - best.a) best = { a: cur.a, b: cur.b }; } else cur = null; }
-  let pullOK = 0, pullStart = L.length;
-  if (best && best.a > L.length * 0.4) {
-    const A = L[best.a], B = L[best.b]; let path = 0; for (let k = best.a + 1; k <= best.b; k++) path += Math.hypot(L[k].x - L[k - 1].x, L[k].y - L[k - 1].y);
+  for (let k = 0; k < L.length; k++) { const e = L[k], prev = L[k - 1], cont = prev && e.t - prev.t < 0.08 && (e.vx * prev.vx + e.vy * prev.vy) > 0.5 * e.s * prev.s;
+    if (e.s > 0.9) { if (!cur || !cont) cur = { a: k, b: k }; else cur.b = k; if (!best || cur.b - cur.a > best.b - best.a) best = { a: cur.a, b: cur.b }; } else cur = null; }
+  let pull = 0, pullStart = L.length, ang = 0, A = null, B = null;
+  if (best && best.a > L.length * 0.3 && best.b > best.a) {
+    A = L[best.a]; B = L[best.b]; let path = 0; for (let k = best.a + 1; k <= best.b; k++) path += Math.hypot(L[k].x - L[k - 1].x, L[k].y - L[k - 1].y);
     const len = Math.hypot(B.x - A.x, B.y - A.y), straight = path ? len / path : 0;
-    pullOK = clamp((len - 0.25) / 0.4, 0, 1) * clamp((straight - 0.6) / 0.3, 0, 1); pullStart = best.a;
+    pull = clamp((len - 0.18) / 0.3, 0, 1) * clamp((straight - 0.45) / 0.3, 0, 1); pullStart = best.a;
+    ang = Math.atan2(B.x - A.x, Math.abs(B.y - A.y));
   }
-  const pre = L.slice(0, pullStart);
-  let dwell = 0, dist = 0, blobs = 0, bc = null, bt = 0, wig = 0, sx = 0, ys = [];
+  const pre = L.slice(0, pullStart), E = a.el || { blobs: [], ribs: [] };
+  let dwell = 0, wig = 0, sx = 0, ys = [];
   for (let k = 0; k < pre.length; k++) { const e = pre[k], prev = pre[k - 1], dt = prev ? Math.min(0.05, e.t - prev.t) : 0;
-    if (e.s < 0.6) { dwell += dt; dist += Math.hypot(e.x, e.y) * dt;
-      if (!bc || (prev && e.t - prev.t > 0.08) || Math.hypot(e.x - bc[0], e.y - bc[1]) > 0.12) { bc = [e.x, e.y]; bt = 0; }
-      bt += dt; if (bt >= 0.3 && !bc.counted) { bc.counted = true; blobs++; } }
+    if (e.s < 0.6) dwell += dt;
     if (Math.abs(e.vx) > 0.35) { const sg = Math.sign(e.vx); if (sx && sg !== sx) { wig++; ys.push(e.y); } sx = sg; } }
-  if (window.__bcArtDbg) window.__bcArtLast = { n: L.length, pullStart, pullOK: +pullOK.toFixed(2), dwell: +dwell.toFixed(2), blobs, wig, best };
-  const centered = dwell ? clamp(1 - (dist / dwell) / 0.35, 0, 1) : 0, yTravel = ys.length > 2 ? Math.abs(ys[ys.length - 1] - ys[0]) : 0;
-  return {
-    heart: 0.45 * pullOK + 0.35 * clamp(dwell / 1.5, 0, 1) * centered + 0.2 * (blobs <= 2 ? 1 : 0.4) * (wig < 4 ? 1 : 0.3),
-    tulip: 0.45 * pullOK + 0.4 * clamp((blobs - 1) / 2, 0, 1) + 0.15 * (wig < 4 ? 1 : 0.3),
-    rosetta: 0.45 * pullOK + 0.4 * clamp((wig - 2) / 6, 0, 1) + 0.15 * clamp(yTravel / 0.4, 0, 1),
-    pull: pullOK,
-  };
+  const blobs = E.blobs.filter(b => b.r > 0.1).length, yTravel = ys.length > 2 ? Math.abs(ys[ys.length - 1] - ys[0]) : 0;
+  // how far the pull line passes from the middle of the white
+  let off = 0; const main = E.blobs.reduce((m, b) => !m || b.r > m.r ? b : m, null);
+  if (A && main) { const dx = B.x - A.x, dy = B.y - A.y, l = Math.hypot(dx, dy) || 1; off = Math.abs((main.x - A.x) * dy - (main.y - A.y) * dx) / l; }
+  return { pull, ang, off, dwell, blobs, wig,
+    heart: 0.4 * pull + 0.45 * clamp(dwell / 0.9, 0, 1) * (blobs <= 2 ? 1 : 0.5) + 0.15 * (wig < 4 ? 1 : 0.3),
+    tulip: 0.4 * pull + 0.45 * clamp((blobs - 1) / 2, 0, 1) + 0.15 * (wig < 4 ? 1 : 0.3),
+    rosetta: 0.4 * pull + 0.45 * clamp((wig - 2) / 5, 0, 1) + 0.15 * clamp(yTravel / 0.3, 0, 1) };
 }
+// Judge the pour as a whole and turn it into a clean standard art, with the mistakes made obvious.
 function artScore(a) {
-  const N = ART_N, M = new Uint8Array(N * N); let area = 0;
-  for (let i = 0; i < N * N; i++) { M[i] = a.F[i] > 0.28 ? 1 : 0; area += M[i]; }
-  if (area < N * N * 0.025) return null;
-  const iou = k => { const T = artTemplate(k); let I = 0, U = 0; for (let i = 0; i < N * N; i++) { I += M[i] & T[i]; U += M[i] | T[i]; } return U ? I / U : 0; };
-  const gs = artGesture(a), ok = ART_PATS.filter(k => artPatOk(k) || k === a.target);
-  let best = a.target; for (const k of ok) if (gs[k] > gs[best] + 0.12) best = k;
-  let diff = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N / 2; x++) diff += M[y * N + x] !== M[y * N + N - 1 - x] ? 1 : 0;
-  const sym = 1 - Math.min(1, diff / Math.max(1, area));
-  const crisp = a.knocks > 0 ? 1 : 0.5;
-  const score = clamp((0.6 + 0.4 * gs.pull) * (gs[best] * 0.55 + clamp((iou(best) - 0.1) / 0.4, 0, 1) * 0.25 + sym * 0.1 + crisp * 0.05 + tier('pitcher') * 0.02 + (a.base > 0.6 ? 0.03 : 0)), 0.1, 1);
+  const E = a.el || { blobs: [], ribs: [], pull: [], closeT: 0, highT: 0 }, gs = artGesture(a);
   const orient = a.orientSkip ? 0.7 : a.sensor && a.oT > 0.5 ? clamp(1 - (a.oErr / a.oT) / 15, 0, 1) : 1;
-  return { pattern: best, score: clamp(score * (0.82 + 0.18 * orient), 0.1, 1), poured: true, gesture: gs, orient };
+  if (E.closeT < 0.5 || !E.blobs.length && E.ribs.length < 2) {
+    return { pattern: a.target, score: 0.1, art: false, gesture: gs, orient, spec: { kind: 'sunk', cx: 0, cy: 0, size: 0.4 },
+      why: E.highT > 0.8 ? 'You poured from too high the whole time, so the milk sank. Bring the pitcher close once the cup is half full.' : 'Almost no milk landed on top. Pour close and steady once the cup is half full.' };
+  }
+  const ok = ART_PATS.filter(k => artPatOk(k) || k === a.target);
+  let best = ok.includes(a.target) ? a.target : ok[0]; if (gs[best] < 0.5) for (const k of ok) if (gs[k] > gs[best] + 0.12) best = k;
+  const blobs = E.blobs, W = blobs.reduce((s, b) => s + b.r, 0) || 1;
+  let cx = blobs.length ? blobs.reduce((s, b) => s + b.x * b.r, 0) / W : E.ribs.reduce((s, r) => s + r.x, 0) / Math.max(1, E.ribs.length);
+  let cy = blobs.length ? blobs.reduce((s, b) => s + b.y * b.r, 0) / W : E.ribs.reduce((s, r) => s + r.y, 0) / Math.max(1, E.ribs.length);
+  const mainR = blobs.reduce((m, b) => Math.max(m, b.r), 0);
+  const flaws = [];                                   // [score factor, reason]
+  const hasPull = gs.pull >= 0.3, degs = Math.abs(gs.ang) * 180 / Math.PI;
+  if (!hasPull) flaws.push([0.55, best === 'rosetta' ? 'No pull-through, so the leaves never joined. Finish with a quick swipe through the middle.' : 'No pull-through, so it stayed a round blob. Finish with a quick swipe through the middle.']);
+  else if (gs.pull < 0.7) flaws.push([0.85 + 0.15 * gs.pull, 'The pull-through was short or wobbly. Swipe one quick straight line through the whole shape.']);
+  let rot = 0, lop = 0;
+  if (hasPull && degs > 14) { rot = gs.ang * 0.7; lop = clamp((degs - 14) / 40, 0, 0.35); flaws.push([1 - 0.5 * lop - 0.05, `Your pull went off at an angle, so the ${LATTE_ART[best].name.toLowerCase()} came out lopsided. Swipe straight down the middle.`]); }
+  if (hasPull && gs.off > 0.1) { lop = Math.max(lop, clamp((gs.off - 0.1) / 0.3, 0, 0.35)); flaws.push([1 - 0.6 * clamp((gs.off - 0.1) / 0.3, 0, 0.5), 'The pull missed the middle of the white, so one side is bigger.']); }
+  if (Math.hypot(cx, cy) > 0.3) flaws.push([0.85, 'The art landed off-centre. Pour into the middle of the cup.']);
+  if (orient < 0.6) { cx += 0.14; flaws.push([0.75 + 0.25 * orient, 'The cup was not tipped toward the pitcher, so the art slid to one side.']); }
+  let size = 0.45, layers = 0, leaves = 0;
+  if (best === 'heart') { size = clamp(mainR * 1.5, 0.3, 0.62); if (mainR < 0.18) flaws.push([0.8, 'Small heart: keep the close pour still a little longer before you pull.']); if (mainR > 0.5) flaws.push([0.85, 'It spread to the rim: pull through a bit sooner.']); }
+  if (best === 'tulip') { layers = clamp(blobs.filter(b => b.r > 0.08).length, 1, 4); size = 0.55; if (layers < 3) flaws.push([layers === 2 ? 0.8 : 0.6, `Only ${layers} layer${layers > 1 ? 's' : ''}: lift, then push in a new blob, three times, before the pull.`]); }
+  if (best === 'rosetta') { leaves = clamp(E.ribs.length, 2, 14); size = 0.42; if (leaves < 8) flaws.push([0.5 + 0.05 * leaves, `Only ${leaves} leaves: wiggle more as you move back, then pull.`]); }
+  if (a.target !== best && a.need) flaws.push([1, '']);
+  let score = 1; for (const f of flaws) score *= f[0];
+  score = clamp(score + (a.knocks > 0 ? 0.02 : 0) + tier('pitcher') * 0.02, 0.1, 1);
+  const worst = flaws.filter(f => f[1]).sort((p, q) => p[0] - q[0])[0];
+  const miss = a.need && best !== a.need ? `That came out as a ${LATTE_ART[best].name.toLowerCase()}, but ${a.o ? a.o.name : 'the guest'} asked for a ${LATTE_ART[a.need].name.toLowerCase()}. ` : '';
+  const why = miss + (worst ? worst[1] : score >= 0.9 ? 'Beautiful pour.' : 'Nice pour.');
+  return { pattern: best, score, art: true, poured: true, gesture: gs, orient, why,
+    spec: { kind: best, cx: clamp(cx, -0.35, 0.35), cy: clamp(cy, -0.35, 0.35), size, rot, lop, layers, leaves, pull: hasPull } };
 }
 function artClose(res, skipped) {
   const a = art; if (!a) return;
@@ -2305,6 +2344,6 @@ function artCalCam(st) {
 }
 { const b = $('artCalMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtCalibration(null); }; }
 { const b = $('artPracMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtPractice(); }; }
-Object.assign(window.__bc, { artLearn, artTrack, artOrientTick, artHold, openArt, openArtPractice, artCamDetect, artCamRead, artCam, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artKnock, artSensor, openArtCalibration });
+Object.assign(window.__bc, { artPaint, artPaintLive, artLearn, artTrack, artOrientTick, artHold, openArt, openArtPractice, artCamDetect, artCamRead, artCam, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 }
