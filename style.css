@@ -272,3 +272,20 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 #artBox #artDemo{display:block;width:200px;height:200px;margin:6px auto 2px}
 #artBox .ghost.wide{width:100%}
 #artBox .artTiltTip{font-size:13px;opacity:.8;margin:0 0 10px;line-height:1.4}
+/* About, CSAT survey, updates */
+.bcBadge{display:inline-block;font-size:12px;background:var(--crema);color:#2a160c;border-radius:999px;padding:2px 9px;vertical-align:middle;margin-left:6px}
+.bcTabs{display:flex;gap:6px;margin:8px 0 12px;position:sticky;top:-16px;background:var(--panel);padding:6px 0;z-index:2}
+.bcTabs button{flex:1;min-height:42px;border-radius:12px;border:2px solid #6b4a36;background:transparent;color:var(--cream);font-weight:700}
+.bcTabs button.on{background:var(--crema);border-color:var(--crema);color:#2a160c}
+.bcMaker{background:var(--panel2);border-radius:12px;padding:10px 12px}
+.bcList{margin:4px 0 8px 18px;padding:0;line-height:1.45}.bcList li{margin:4px 0}
+.bcLog ul{margin:4px 0 0 18px;padding:0}
+#sheetBody a{color:#f2c28a}
+.bcVer{text-align:center;margin-top:14px}
+.bcStars{display:flex;gap:6px}.bcStars button{font-size:34px;line-height:1;background:none;border:none;color:#6b4a36;padding:2px 4px;min-width:44px;min-height:44px}
+.bcStars button.on{color:#ffc44d}
+.bcOpts{display:flex;flex-wrap:wrap;gap:6px}.bcOpts button{min-height:40px;min-width:44px;padding:0 12px;border-radius:10px;border:2px solid #6b4a36;background:transparent;color:var(--cream);font-weight:700}
+.bcOpts button.on{background:#2aa392;border-color:#2aa392;color:#fff}
+.bcScale{margin:2px 0 0}
+#sheetBody textarea,#sheetBody input[type=email]{width:100%;box-sizing:border-box;border-radius:12px;border:2px solid #6b4a36;background:#24150e;color:var(--cream);padding:10px;font:inherit;margin:4px 0 10px}
+.bcCheck{display:flex;gap:10px;align-items:flex-start;margin:4px 0 12px;line-height:1.4}.bcCheck input{width:22px;height:22px;flex:none;margin-top:1px}
