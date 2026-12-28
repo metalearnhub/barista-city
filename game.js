@@ -1751,8 +1751,8 @@ let art = null, artCal = null;
 const ART_PATS = ['heart', 'tulip', 'rosetta'];
 const ART_STEPS = {
   heart: ['Hold to pour the base. Let go in the green zone.', 'Press and hold in the middle until the ring turns green.', 'Keep holding and drag from right to left: the heart fills in as you drag.'],
-  tulip: ['Hold to pour the base. Let go in the green zone.', 'Press each glowing dot as it lights up, left to right.', 'Swipe from right to left along the arrow.'],
-  rosetta: ['Hold to pour the base. Let go in the green zone.', 'Hold and swipe up and down while the guide moves right.', 'Keep holding and swipe from right to left along the arrow.'],
+  tulip: ['Hold to pour the base. Let go in the green zone.', 'Press each glowing dot as it lights up, left to right.', 'Drag from right to left along the arrow: the tulip forms as you drag.'],
+  rosetta: ['Hold to pour the base. Let go in the green zone.', 'Hold and swipe up and down while the guide moves right.', 'Keep holding and drag from right to left: the rosetta forms as you drag.'],
 };
 const ART_BASE = [0.38, 0.66];   // the green zone for letting go of the base
 const ART_HOLD = {
@@ -1956,14 +1956,14 @@ function artStep(dt) {
     if (went) { a.pullStart = { x: a.sx, y: a.sy }; a.tilt0 = artSensor.has ? artHold(a.target).tilt : null; }
     if (a.pullStart && (left || (close && a.pullStart.x - a.sx > (hrt ? 0.55 : 0.6)))) artPull({ x: a.sx, y: a.sy });
     if (close) a.fill = Math.min(1, a.fill + dt * 0.25);
-    if (hrt && close) msg = a.pullStart && a.pullStart.x - a.sx > 0.2 ? 'The heart is filling in… keep going left' : 'Drag to the left…';
+    if (close) msg = a.pullStart && a.pullStart.x - a.sx > 0.2 ? `The ${LATTE_ART[a.target].name.toLowerCase()} is forming… keep going left` : 'Drag to the left…';
     if (a.pullTries && !a.pullRes) msg = hrt ? 'Drag further to the left, along the arrow.' : 'Swipe further to the left, all the way along the arrow.';
-    if (a.pullRes || a.phT > 5) { artFinish(); return; }
+    if (a.pullRes || a.phT > 8) { artFinish(); return; }
   }
   if (msg !== a.stepShown) { a.stepShown = msg; const t = $('artStep'); if (t) t.textContent = msg; }
   const fb = $('artFillBar'); if (fb) fb.style.width = (a.fill * 100).toFixed(0) + '%';
 }
-function artPhase(p) { const a = art; a.ph = p; a.phT = 0; a.idle = 0; a.pullStart = null; a.needLift = !!a.pour && !a.high && !(p === 'pull' && a.target === 'rosetta'); a.prevDown = false; }
+function artPhase(p) { const a = art; a.ph = p; a.phT = 0; a.idle = 0; a.pullStart = null; a.needLift = !!a.pour && !a.high && p !== 'pull'; a.prevDown = false; }   // every art can keep holding into the pull, like the heart
 function artPull(e) {
   const a = art, s = a.pullStart; a.pullStart = null;
   if (a.target === 'heart') {                                  // the heart is poured sideways: the pull goes to the left
@@ -2077,6 +2077,9 @@ function artLive(x, g, a) {
   if (a.target === 'heart' && a.ph === 'pull' && a.pullStart && a.pour && sp) {   // the drag pulls the white into a heart, right to left
     const p = clamp((a.pullStart.x - a.sx) / 0.55, 0, 1);
     sp = Object.assign({}, sp, { morph: p, rot: Math.PI / 2, pull: p > 0.5, trail: p });
+  } else if (a.ph === 'pull' && a.pullStart && a.pour && sp) {   // tulip and rosetta: the pull-through follows the drag, right to left
+    const p = clamp((a.pullStart.x - a.sx) / 0.6, 0, 1);
+    sp = Object.assign({}, sp, { pull: p > 0.5, trail: p });
   }
   if (sp) artPaint(x, g, sp, 1);
   x.save(); x.lineCap = 'round';
@@ -2130,7 +2133,7 @@ function artDemo(cv, k) {
     } else if (t >= 4.5 && t < 5.5) {
       label = k === 'heart' ? '3. Drag right to left' : '3. Swipe right to left'; const p = t - 4.5;
       const sp = k === 'heart' ? { kind: 'heart', size: 0.56 } : k === 'tulip' ? { kind: 'tulip', size: 0.55, layers: 3 } : { kind: 'rosetta', size: 0.42, leaves: 11 };
-      if (k === 'heart') { Object.assign(sp, { morph: p, rot: Math.PI / 2, trail: p, pull: p > 0.5 }); fy = 110; fx = 140 - p * 100; } else { sp.pull = false; sp.rot = Math.PI / 2; }
+      if (k === 'heart') { Object.assign(sp, { morph: p, rot: Math.PI / 2, trail: p, pull: p > 0.5 }); fy = 110; fx = 140 - p * 100; } else { Object.assign(sp, { pull: p > 0.5, trail: p, rot: Math.PI / 2 }); }
       artPaint(x, g, Object.assign({ cx: 0, cy: 0 }, sp), 1); if (k !== 'heart') fy = 110 - 57 + p * 114;
     } else if (t >= 5.5) {
       label = 'Done'; down = false;
@@ -2168,15 +2171,17 @@ function artPaint(x, g, sp, p) {
     const n = Math.max(1, sp.layers), step = S * 0.5, base = S * 0.25 * (n - 1);
     for (let i = 0; i < n; i++) { const k = 1 - i * 0.14, oy = base + S * 0.1 - i * step;
       if (i === n - 1) heart(S * 0.62 * k, oy - S * 0.12, !sp.pull); else crescent(S * 0.82 * k, S * 0.55 * k, oy); }
-    if (sp.pull) { x.shadowBlur = 0; x.lineWidth = R * 0.02; x.beginPath(); x.moveTo(0, base - (n - 1) * step - S * 0.45); x.lineTo(0, base + S * 0.75); x.stroke(); }
+    const tr = sp.trail == null ? (sp.pull ? 1 : 0) : sp.trail, y0 = base - (n - 1) * step - S * 0.45, y1 = base + S * 0.75;
+    if (tr > 0) { x.shadowBlur = 0; x.lineWidth = R * 0.02; x.beginPath(); x.moveTo(0, y0); x.lineTo(0, y0 + (y1 - y0) * tr); x.stroke(); }
   } else if (sp.kind === 'rosetta') {
     const n = Math.max(2, sp.leaves), len = S * 2.1, top = -len * 0.5;
     for (let i = 0; i < n; i++) { const t = i / (n - 1), yy = top + t * len * 0.92, w = S * 0.75 * Math.sin(Math.PI * (0.12 + 0.8 * t)) * (0.55 + 0.45 * t);
-      x.lineWidth = R * (0.045 + 0.02 * t); x.beginPath(); const gap = sp.pull ? 0 : R * 0.03;
+      x.lineWidth = R * (0.045 + 0.02 * t); x.beginPath(); const tr = sp.trail == null ? (sp.pull ? 1 : 0) : sp.trail, gap = R * 0.03 * (1 - tr);
       x.moveTo(L(-w), yy - w * 0.25); x.quadraticCurveTo(-gap, yy + w * 0.35, -gap, yy + w * 0.12); x.stroke();
       x.beginPath(); x.moveTo(gap, yy + w * 0.12); x.quadraticCurveTo(gap, yy + w * 0.35, L(w), yy - w * 0.25); x.stroke(); }
     x.beginPath(); x.arc(0, top - S * 0.08, S * 0.13, 0, 7); x.fill();
-    if (sp.pull) { x.shadowBlur = 0; x.lineWidth = R * 0.02; x.beginPath(); x.moveTo(0, top - S * 0.08); x.lineTo(0, top + len + S * 0.1); x.stroke(); }
+    const tr = sp.trail == null ? (sp.pull ? 1 : 0) : sp.trail;
+    if (tr > 0) { x.shadowBlur = 0; x.lineWidth = R * 0.02; x.beginPath(); x.moveTo(0, top - S * 0.08); x.lineTo(0, top - S * 0.08 + (len + S * 0.18) * tr); x.stroke(); }
   }
   x.restore();
 }
