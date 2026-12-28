@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Barista City Beta 1.2 · Free café game for coffee lovers</title>
-<meta name="description" content="Barista City is a free café game. Work behind the bar of a busy café, make real coffee drinks and pour your own latte art. Beta 1.2, made by Dijae from Bacoor, Cavite, Philippines.">
-<meta property="og:title" content="Barista City · Beta 1.2">
+<title>Barista City Beta 1.2.1 · Free café game for coffee lovers</title>
+<meta name="description" content="Barista City is a free café game. Work behind the bar of a busy café, make real coffee drinks and pour your own latte art. Beta 1.2.1, made by Dijae from Bacoor, Cavite, Philippines.">
+<meta property="og:title" content="Barista City · Beta 1.2.1">
 <meta property="og:description" content="A free café game for coffee lovers: real drinks, real workflow, latte art you pour yourself.">
 <meta property="og:image" content="https://apps.dijaedadula.com/games/barista-city/get/img/share.jpg">
 <meta name="theme-color" content="#24150e">
@@ -58,7 +58,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.2</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.2.1</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -130,6 +130,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.2.1 <span class="small">December 28, 2026</span></h3>
+    <ul><li>The game link now opens the download page first for new players. Installed apps, download links and players with progress go straight to the game.</li></ul>
     <h3>Beta 1.2 <span class="small">December 28, 2026</span></h3>
     <ul><li>Premium gear: every upgrade on your bar is redrawn in steel, chrome, gold, walnut and copper. Higher upgrades shine, and the top ones sparkle.</li><li>Upgrades: each card shows the gear. Tap it to see it big, with its brand, cost and what it boosts.</li><li>Latte art follows the classic patterns: a solid heart, a stacked tulip and a fern-like rosetta. You pour with the cup turned, and it turns upright with the handle on the right when served.</li><li>Your pitcher on the latte art screen changes as you upgrade it.</li><li>Brag card: a new MY BAR row shows your machine, grinder and pitcher.</li><li>Fixed: importing progress could be lost while the game reloaded.</li></ul>
     <h3>Beta 1.1.1 <span class="small">December 28, 2026</span></h3>
@@ -165,7 +167,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </div></div>
 
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.2';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.2.1';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
@@ -178,6 +180,7 @@ const params = new URLSearchParams(location.search), token = params.get('t');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function decodeChal(code) { try { const o = JSON.parse(decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/'))))); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
 let chal = params.get('c'); if (chal && decodeChal(chal)) { try { localStorage.setItem('bc-challenge', chal); } catch (e) {} } else { try { chal = localStorage.getItem('bc-challenge'); } catch (e) { chal = null; } }
+const dlOk = t => { try { localStorage.setItem('barista-city-dlok', '1'); if (t) localStorage.setItem('barista-city-dltoken', t); } catch (e) {} };
 const withChal = u => chal ? u + (u.includes('?') ? '&' : '?') + 'c=' + encodeURIComponent(chal) : u;
 if (params.get('c') && decodeChal(chal)) {
   const o = decodeChal(chal), n = v => Math.max(0, Math.round(+v || 0)), nm = esc(String(o.n || 'A barista').slice(0, 24));
@@ -197,7 +200,7 @@ $('agreeBtn').onclick = async () => {
   try {
     const j = await call({ action: 'consent', agree: true });
     if (wantNews) { try { await call({ action: 'email', email: em, agree: true, source: 'download page', consent_text: 'Also email me when a new version is out.' }); } catch (e) {} }
-    if (j.status === 'already') { m.className = 'msg ok'; m.innerHTML = 'This device already downloaded Barista City. <a href="' + GAME + '">Open the game</a>.'; return; }
+    if (j.status === 'already') { dlOk(); m.className = 'msg ok'; m.innerHTML = 'This device already downloaded Barista City. <a href="' + GAME + '">Open the game</a>.'; return; }
     const link = location.origin + location.pathname + '?t=' + encodeURIComponent(j.token);
     $('linkTxt').textContent = link; $('linkOpen').href = link; $('linkOut').hidden = false;
     m.className = 'msg ok'; m.textContent = j.again ? 'Here is the link you got before on this device.' : wantNews ? "You're also on the update list." : '';
@@ -217,6 +220,7 @@ async function redeem() {
   v.innerHTML = '<section><h2>Checking your link…</h2></section>';
   let j; try { j = await call({ action: 'open', token }); } catch (e) { v.innerHTML = '<section><h2>We could not check your link</h2><p>' + e.message + '</p><button class="btn main" onclick="location.reload()">Try again</button></section>'; return; }
   if (j.status === 'ok') {
+    dlOk(token);
     v.innerHTML = '<section><h2>Your Barista City is ready</h2><p>Tap <b>Download</b> to save it to this device, then open the game. This link works one time only.</p><button class="btn main wide" id="showDl">Download Barista City</button></section>';
     $('showDl').onclick = () => { $('modal').hidden = false; };
     $('playBtn').href = withChal(GAME + '?k=' + encodeURIComponent(token));
@@ -230,6 +234,7 @@ async function redeem() {
     return;
   }
   if (j.status === 'used') {
+    if (j.game) dlOk();
     v.innerHTML = '<section><h2>This link was already used</h2><p>Each link opens once, on one device. ' + (j.game ? 'This device already has it: <a href="' + j.game + '">open Barista City</a>.' : 'To get your own copy, <a href="./#get">get a new link</a>.') + '</p></section>'; return;
   }
   v.innerHTML = '<section><h2>This link is not valid</h2><p>It may be mistyped. <a href="./#get">Get your own link here</a>.</p></section>';
