@@ -1,5 +1,6 @@
 // Barista City offline support. Bump VERSION on every release.
-const VERSION = 'bc-game-v42';
+const PREFIX = 'bc-game-';
+const VERSION = PREFIX + 'v51';
 const FILES = [
   './', 'index.html', 'style.css', 'data.js', 'audio.js', 'game.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
@@ -9,7 +10,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith(PREFIX) && k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // Online: fetch fresh and keep a copy. Offline: serve the saved copy.
 self.addEventListener('fetch', e => {
@@ -18,7 +19,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   const same = url.origin === self.location.origin;
   e.respondWith(
-    fetch(req).then(res => {
+    (same ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req)).then(res => {
       if (res && res.status === 200 && (same || /(gstatic|googleapis)\.com$/.test(url.hostname))) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)).catch(() => {}); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('index.html') : undefined)))

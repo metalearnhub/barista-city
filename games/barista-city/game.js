@@ -18,6 +18,17 @@ try { const raw = localStorage.getItem(SAVE_KEY); if (raw) S = Object.assign(fre
 S.settings = Object.assign(fresh().settings, S.settings || {});
 S.stats = Object.assign(fresh().stats, S.stats || {});
 if (!S.settings.mode) S.settings.mode = S.settings.coach === false ? 'pro' : 'easy';
+// One-time fill for saves made before the Brag stats existed: only what the old save proves, marked as "at least".
+if (!S.stats.backfill && S.stats.served > 0 && ['bestStreak', 'perfectShots', 'quests', 'cleanShifts'].some(k => S.stats[k] === undefined)) {
+  const st = S.stats, est = {}, qs = S.quests || [];
+  const sq = qs.find(q => q && q.kind === 'shot'); if (sq && sq.prog > (st.perfectShots || 0)) { st.perfectShots = Math.max(st.perfectShots || 0, sq.prog); est.shots = 1; }
+  if (st.five > 0) { const f = Math.ceil(st.five / (st.served - st.five + 1)); if (f > (st.bestStreak || 0)) { st.bestStreak = f; est.streak = f; } }
+  const later = qs.filter(q => q && (q.kind === 'art' || q.kind === 'plant' || q.kind === 'milk' || (q.kind === 'coins' && q.need > 70) || (q.kind === 'drink' && q.need > 2))).length;
+  if (later > (st.quests || 0)) { st.quests = Math.max(st.quests || 0, later); est.quests = 1; }
+  if (st.shifts - st.walkouts > (st.cleanShifts || 0)) { st.cleanShifts = Math.max(st.cleanShifts || 0, st.shifts - st.walkouts); est.clean = 1; }
+  st.est = est; st.backfill = new Date().toISOString().slice(0, 10);
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {}
+}
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
 const tier = id => S.gear[id] || 0;
 const mode = () => G.tutorial ? 'easy' : (S.settings.mode || 'easy');
@@ -1196,6 +1207,7 @@ function serveCup(c, g) {
     S.stats.streak5 = ev.stars === 5 ? (S.stats.streak5 || 0) + 1 : 0; S.stats.bestStreak = Math.max(S.stats.bestStreak || 0, S.stats.streak5);
     if (combo >= 2) S.stats.bestCombo = Math.max(S.stats.bestCombo || 0, combo);
     if (g.shotScore >= 0.9) S.stats.perfectShots = (S.stats.perfectShots || 0) + 1; S.stats.drinks[g.spec.id] = (S.stats.drinks[g.spec.id] || 0) + 1;
+    if (g.shotScore >= 0.9) R.perfShots = (R.perfShots || 0) + 1; if (g.milkScore >= 0.9) R.perfMilks = (R.perfMilks || 0) + 1; if (R.drinks) R.drinks[g.spec.id] = (R.drinks[g.spec.id] || 0) + 1;
     if (c.drink.art) S.stats.bestArt = Math.max(S.stats.bestArt, c.drink.art.score);
     questEvent('drink', g.spec.id); if (ev.stars === 5) questEvent('five');
     if (g.shotScore >= 0.9) questEvent('shot'); if (g.milkScore >= 0.9) questEvent('milk');
@@ -1366,7 +1378,7 @@ function startShift() {
   if (!S.tutDone) { startTutorial(); return; }
   resetWorld();
   Object.assign(G, { running: true, practice: false, tutorial: false, t: 0, dur: 200 + Math.min(S.lvl, 20) * 6, spawnIn: 1, guests: [], focusId: null, ended: false, floats: [], combo: 0, lastServe: -99,
-    res: { served: 0, walkouts: 0, stars: [], coins: 0, tips: 0, points: 0, xp: 0, rush: 0, quests: 0, combos: 0, lvl0: S.lvl } });
+    res: { served: 0, walkouts: 0, stars: [], coins: 0, tips: 0, points: 0, xp: 0, rush: 0, quests: 0, combos: 0, lvl0: S.lvl, perfShots: 0, perfMilks: 0, drinks: {}, arts: [], t0: Date.now() } });
   renderAll(); toast('Café is open!', 'good');
 }
 function startPractice(id) {
@@ -1384,7 +1396,9 @@ function endShift() {
   S.stats.shifts++; S.stats.bestShift = Math.max(S.stats.bestShift, R.points); if (R.walkouts === 0 && R.served > 0) S.stats.cleanShifts = (S.stats.cleanShifts || 0) + 1;
   const grade = R.served === 0 ? 'D' : avg >= 4.6 && R.walkouts === 0 ? 'S' : avg >= 4 && R.walkouts <= 1 ? 'A' : avg >= 3.2 ? 'B' : avg >= 2.4 ? 'C' : 'D';
   if (grade === 'S') S.coins += 40;
+  const secs = R.t0 ? (Date.now() - R.t0) / 1000 : 0; S.stats.playSec = (S.stats.playSec || 0) + Math.min(secs, 3 * 3600);
   save(); updateTop(); renderAll();
+  try { bcStatsShift(R, grade, avg, secs); } catch (e) {}
   openSheet(`<h2>Shift complete</h2><div class="grade">${grade}</div>
     <p class="note" style="text-align:center">${grade === 'S' ? 'Flawless service. +40 coin bonus.' : grade === 'A' ? 'A great shift.' : grade === 'B' ? 'Solid work. Watch the details.' : 'Tough shift. Start the machines early and keep them busy.'}</p>
     <div class="res"><div><b>${R.served}</b><span>guests served</span></div><div><b>${R.walkouts}</b><span>walked out</span></div><div><b>${avg ? avg.toFixed(1) : '–'}</b><span>average stars</span></div>
@@ -1625,7 +1639,15 @@ function openSettings() {
     <div class="setrow"><span>Café sounds</span><input type="range" id="vAmb" min="0" max="1" step="0.05" value="${st.amb}"></div>
     <div class="setrow"><span>Machines</span><input type="range" id="vSfx" min="0" max="1" step="0.05" value="${st.sfx}"></div>
     <h3>Learn</h3><button class="big warm" id="tutBtn">Replay the tutorial</button>
-    <h3>Progress</h3><button class="big red" id="resetBtn">Reset all progress</button>`, false);
+    <h3>Game stats</h3><div class="setrow wide"><span>Share gameplay stats with the developer</span><input type="checkbox" id="shareStats" ${S.settings.shareStats === true ? 'checked' : ''} style="width:26px;height:26px"></div>
+    <p class="note">Sends your level, coins, drinks, scores, latte art, shift results, device and approximate location so the game can be tuned. Turning it off also deletes what was sent. <a href="#" id="shareWhat">What's sent</a></p>
+    <h3>Progress</h3><p class="note">Move your progress to another copy of Barista City, like Dev and Beta, or another phone.</p>
+    <div class="pair"><button class="big warm" id="expBtn">Export progress</button><button class="big warm" id="impBtn">Import progress</button></div>
+    <div id="saveBox"></div>
+    <button class="big red" id="resetBtn" style="margin-top:12px">Reset all progress</button>`, false);
+  $('shareStats').onchange = e => { bcSetShare(e.target.checked); toast(e.target.checked ? 'Thanks! Your stats will help tune the game.' : 'Stats sharing is off. What was sent is being deleted.'); };
+  $('shareWhat').onclick = e => { e.preventDefault(); bcStatsNotice(openSettings); };
+  $('expBtn').onclick = saveExportUI; $('impBtn').onclick = saveImportUI;
   bindModePicker(openSettings);
   const vol = (id, k) => $(id).oninput = e => { st[k] = +e.target.value; SFX.setVol(k, st[k]); save(); };
   vol('vMusic', 'music'); vol('vAmb', 'amb'); vol('vSfx', 'sfx');
@@ -2236,6 +2258,7 @@ function artClose(res, skipped) {
     const B = S.stats.artBest = S.stats.artBest || {}, k = res.pattern, sp = res.spec;
     if (!B[k] || res.score > B[k].s) { B[k] = { s: Math.round(res.score * 100) / 100, sp: { kind: sp.kind, size: sp.size, rot: sp.rot, lop: sp.lop, layers: sp.layers, leaves: sp.leaves, pull: sp.pull, cx: sp.cx || 0, cy: 0 } }; save(); }
   }
+  if (res && res.art && !a.practice && G.res && G.res.arts) G.res.arts.push({ k: res.pattern, s: skipped ? 0 : Math.round(res.score * 100) / 100 });
   if (a.practice) { last = performance.now(); return; }
   const p = a.p; p.job = null;
   finishPour(p, skipped ? null : res, a.c);
@@ -2289,10 +2312,12 @@ function artCalTilt(st) {
 { const b = $('artPracMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtPractice(); }; }
 Object.assign(window.__bc, { artDraw, artPaint, artLive, artPull, artPhase, artHold, openArt, openArtPractice, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artDemo, artIcon, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
-// ---------------- About: Beta 1.0, features, changelog, install, CSAT survey, update emails ----------------
-const BC_VERSION = 'Beta 1.0';
+// ---------------- About: public version, features, changelog, install, CSAT survey, update emails ----------------
+const BC_PUB_VER = 'Beta 1.1';   // the public (Beta) version name; bump when promoting
+const BC_VERSION = (window.BC_ENV === 'dev') ? 'Dev build' : BC_PUB_VER;
+const BC_VER_FULL = () => BC_VERSION + (typeof BC_BUILD !== 'undefined' && BC_BUILD ? ' · build ' + BC_BUILD : '');
 const BC_API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc';
-const BC_HOME = new URL('./', location.href.split('#')[0].split('?')[0]).href, BC_GET = BC_HOME + 'get/';   // works on github.io and on apps.dijaedadula.com/games/barista-city/
+const BC_HOME = window.BC_PUBLIC || new URL('./', location.href.split('#')[0].split('?')[0]).href, BC_GET = BC_HOME + 'get/';   // works on github.io and on apps.dijaedadula.com/games/barista-city/
 const BC_FEATURES = [
   ['Your own bar, seen from behind the counter', 'Grind, dose, level, tamp, pull shots, steam milk and build every drink by dragging the real tools.'],
   [`${DRINKS.length} real café drinks`, 'Espresso, cortado, flat white, cappuccino, latte, mocha, Spanish latte, affogato and more, each with its true recipe.'],
@@ -2305,7 +2330,9 @@ const BC_FEATURES = [
   ['Pause and pick up later', 'The game saves your shift when you leave and waits for you.'],
   ['Works offline as an app', 'Install it once and play without internet.'],
 ];
-const BC_CHANGES = [['Beta 1.0', 'December 28, 2026', ['First public launch.']]];
+const BC_CHANGES = [
+  ['Beta 1.1', 'December 28, 2026', ['Optional gameplay stats: choose to share your play stats to help tune the game, and turn it off anytime in Settings.', 'Export and import your progress in Settings, to move it to another phone or browser.', 'The installed app now updates itself when a new version is out.', 'Brag card: latte arts you haven\'t poured yet show faintly, and older saves fill in what they can.', 'The version and build number show in About.']],
+  ['Beta 1.0', 'December 28, 2026', ['First public launch.']]];
 function bcDevice() {
   return { ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: `${screen.width}x${screen.height}`, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) || !!navigator.standalone };
 }
@@ -2329,8 +2356,8 @@ function openAbout(tab) {
       <li>Tap <b>Add to Home screen</b>, then <b>Install</b>.</li><li>Open <b>Barista City</b> from your home screen. It plays full screen and works offline.</li></ol>
     <p class="note">Share it with a friend: <a href="${BC_GET}" target="_blank" rel="noopener">${BC_GET.replace(/^https?:\/\//, '')}</a></p>
     <h3>Changelog</h3>${BC_CHANGES.map(([v, d, l]) => `<div class="bcLog"><b>${v}</b> <span class="note">${d}</span><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('')}
-    <h3>Privacy</h3><p class="note">The game itself saves your progress only on your device. What you send in the survey or the update form goes to the developer. <a href="${BC_GET}#privacy" target="_blank" rel="noopener">Read the privacy note</a>. Questions or deletion requests: hello@dijaedadula.com</p>
-    <p class="note bcVer">Version ${BC_VERSION}</p>`;
+    <h3>Privacy</h3><p class="note">The game saves your progress on your device. If you turn on Share gameplay stats (in Settings), your play stats, device and approximate location are sent to the developer to tune the game; turning it off deletes them. What you send in the survey or the update form goes to the developer. <a href="${BC_GET}#privacy" target="_blank" rel="noopener">Read the privacy note</a>. Questions or deletion requests: hello@dijaedadula.com</p>
+    <p class="note bcVer">Version ${BC_VER_FULL()}</p>`;
   if (t === 'rate') body = `
     <p>How is Barista City so far? It takes under a minute.</p>
     <h3>Overall, how satisfied are you?</h3><div class="bcStars" id="bcStars">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-s="${n}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div>
@@ -2374,7 +2401,7 @@ function openAbout(tab) {
     };
   }
 }
-{ const b = $('aboutMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openAbout(); }; }
+{ const b = $('aboutMenu'); if (b) { b.textContent = 'About · Rate it · ' + BC_VERSION; } if (b) b.onclick = () => { $('drawer').hidden = true; openAbout(); }; }
 Object.assign(window.__bc, { openAbout, bcSend, BC_VERSION });
 // ---------------- Brag: a shareable achievement card and friend challenges ----------------
 const BRAG_ARTS = ['heart', 'tulip', 'rosetta'];
@@ -2385,6 +2412,8 @@ function bragStats() {
     combo: st.bestCombo || 0, shots: st.perfectShots || 0, quests: st.quests || 0, shifts: st.shifts || 0, menu: Object.keys(st.drinks || {}).length,
     fav: fav && DRINK[fav[0]] ? DRINK[fav[0]].name : null, art: Object.fromEntries(BRAG_ARTS.map(k => [k, ab[k] ? Math.round(ab[k].s * 100) : 0])), artSp: ab };
 }
+// "+" marks a number filled from an old save: the real count is at least this.
+function bragAtLeast(v, k) { const e = (S.stats.est || {})[k]; if (!e) return v || 0; if (k === 'streak' && v > e) return v; return (v || 0) + '+'; }
 function bragBadges(b) {
   const L = [];
   if (b.lvl >= 21) L.push('Coffee legend'); else if (b.lvl >= 18) L.push('Master barista');
@@ -2414,6 +2443,7 @@ const bragLink = b => BC_GET + '?c=' + bragCode(b);
 let bragLogo = null;
 function bragLogoImg() { if (!bragLogo && typeof Image !== 'undefined') { bragLogo = new Image(); bragLogo.src = 'icons/icon-512.png'; } return bragLogo; }
 function bragRR(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+const BRAG_STD = { heart: { kind: 'heart', size: 0.56 }, tulip: { kind: 'tulip', size: 0.55, layers: 3 }, rosetta: { kind: 'rosetta', size: 0.42, leaves: 11 } };
 function bragCup(x, cx, cy, R, k, b) {
   x.fillStyle = '#efe6d6'; x.beginPath(); x.arc(cx, cy, R * 1.28, 0, 7); x.fill();
   x.fillStyle = '#fbf8f2'; x.beginPath(); x.arc(cx, cy, R * 1.1, 0, 7); x.fill();
@@ -2422,7 +2452,7 @@ function bragCup(x, cx, cy, R, k, b) {
   const cg = x.createRadialGradient(cx, cy, R * 0.2, cx, cy, R); cg.addColorStop(0, '#8e5530'); cg.addColorStop(0.75, '#a46a3c'); cg.addColorStop(1, '#c49a6c'); x.fillStyle = cg; x.fillRect(cx - R, cy - R, R * 2, R * 2);
   const B = b.artSp && b.artSp[k];
   if (B) artPaint(x, { w: 0, h: 0, R, cx, cy }, Object.assign({ cx: 0, cy: 0 }, B.sp), 1);
-  else { x.fillStyle = 'rgba(255,248,235,0.35)'; x.font = `800 ${Math.round(R * 0.32)}px 'Baloo 2', sans-serif`; x.textAlign = 'center'; x.fillText('?', cx, cy + R * 0.12); }
+  else artPaint(x, { w: 0, h: 0, R, cx, cy }, Object.assign({ cx: 0, cy: 0, pull: true, rot: Math.PI / 2 }, BRAG_STD[k]), 0.26);   // not poured yet: the standard art, faint
   x.restore();
 }
 function bragCard(b, story) {
@@ -2436,7 +2466,7 @@ function bragCard(b, story) {
   const lg = bragLogoImg(), top = story ? 120 : 56;
   if (lg && lg.complete && lg.naturalWidth) { x.save(); bragRR(x, 70, top, 120, 120, 28); x.clip(); x.drawImage(lg, 70, top, 120, 120); x.restore(); }
   x.fillStyle = '#fff6e6'; x.font = F(800, 64); x.fillText('BARISTA CITY', 214, top + 72);
-  x.fillStyle = '#f2c28a'; x.font = B(800, 30); x.fillText('Beta 1.0 · café game', 216, top + 112);
+  x.fillStyle = '#f2c28a'; x.font = B(800, 30); x.fillText(BC_PUB_VER + ' · café game', 216, top + 112);
   // name and rank
   let y = top + (story ? 330 : 215);
   x.fillStyle = '#c9b39a'; x.font = B(700, story ? 34 : 26); x.fillText('BARISTA', 70, y - (story ? 100 : 74));
@@ -2446,18 +2476,20 @@ function bragCard(b, story) {
   x.fillStyle = '#2aa392'; bragRR(x, 70, y - (story ? 44 : 38), rw, story ? 64 : 54, 32); x.fill(); x.fillStyle = '#fff'; x.fillText(rk, 94, y + (story ? 6 : 4));
   x.fillStyle = '#ffc44d'; x.font = F(800, story ? 46 : 38); x.fillText('★ ' + b.rep.toFixed(1), 70 + rw + 24, y + (story ? 6 : 4));
   // stats grid
-  const stats = [[b.served, 'drinks served'], [b.five, 'five-star drinks'], [b.streak, 'best 5★ streak'], [b.combo ? '×' + b.combo : '–', 'best combo'], [b.shots, 'perfect shots'], [b.quests, 'quests done']];
+  const stats = [[b.served, 'drinks served'], [b.five, 'five-star drinks'], [bragAtLeast(b.streak, 'streak'), 'best 5★ streak'], [b.combo ? '×' + b.combo : '–', 'best combo'], [bragAtLeast(b.shots, 'shots'), 'perfect shots'], [bragAtLeast(b.quests, 'quests'), 'quests done']];
   y += story ? 90 : 52; const cols = 3, gw = (W - 140 - 2 * 24) / cols, gh = story ? 170 : 112;
   stats.forEach(([v, l], i) => { const gx = 70 + (i % cols) * (gw + 24), gy = y + Math.floor(i / cols) * (gh + 22);
     x.fillStyle = 'rgba(255,246,230,0.07)'; bragRR(x, gx, gy, gw, gh, 26); x.fill(); x.strokeStyle = 'rgba(242,194,138,0.25)'; x.lineWidth = 2; x.stroke();
     x.fillStyle = '#fff6e6'; x.font = F(800, story ? 72 : 50); x.fillText(String(v), gx + 26, gy + (story ? 92 : 62)); x.fillStyle = '#c9b39a'; x.font = B(700, story ? 28 : 24); x.fillText(l, gx + 26, gy + gh - (story ? 30 : 22)); });
   y += 2 * gh + 22 + (story ? 80 : 40);
   // latte art
-  x.fillStyle = '#f2c28a'; x.font = B(800, story ? 32 : 26); x.fillText('BEST LATTE ART', 70, y); y += story ? 40 : 20;
+  x.fillStyle = '#f2c28a'; x.font = B(800, story ? 32 : 26); x.fillText(BRAG_ARTS.some(k => b.art[k]) || !S.stats.bestArt ? 'BEST LATTE ART' : `BEST LATTE ART · BEST POUR ${Math.round(S.stats.bestArt * 100)}%`, 70, y); y += story ? 40 : 20;
   const R = story ? 106 : 64, cw = (W - 140) / 3;
   BRAG_ARTS.forEach((k, i) => { const cx = 70 + cw * i + cw / 2 + R * 0.12, cy = y + R * 1.35; bragCup(x, cx, cy, R, k, b);
-    x.textAlign = 'center'; x.fillStyle = '#fff6e6'; x.font = F(800, story ? 42 : 32); x.font = F(800, story ? 42 : 30); x.fillText(b.art[k] ? `${LATTE_ART[k].name} ${b.art[k]}%` : LATTE_ART[k].name, cx - R * 0.12, cy + R * 1.28 + (story ? 58 : 38)); x.textAlign = 'left'; });
-  y += R * 2.7 + (story ? 100 : 70);
+    x.textAlign = 'center'; x.fillStyle = '#fff6e6'; x.font = F(800, story ? 42 : 32); x.font = F(800, story ? 42 : 30); x.fillText(b.art[k] ? `${LATTE_ART[k].name} ${b.art[k]}%` : LATTE_ART[k].name, cx - R * 0.12, cy + R * 1.28 + (story ? 58 : 38));
+    if (!b.art[k]) { x.fillStyle = 'rgba(242,194,138,0.85)'; x.font = F(700, story ? 26 : 19); x.fillText('Not poured yet', cx - R * 0.12, cy + R * 1.28 + (story ? 92 : 60)); }
+    x.textAlign = 'left'; });
+  y += R * 2.7 + (story ? 100 : 70) + (BRAG_ARTS.every(k => b.art[k]) ? 0 : (story ? 30 : 22));
   // badges
   if (story || H - y > 150) {
     x.font = B(800, story ? 32 : 26); let bx = 70, by = y; const ph = story ? 62 : 50;
@@ -2488,7 +2520,7 @@ function openBrag(fmt) {
     <div class="pair"><button class="big" id="bragShare">Share</button><button class="big warm" id="bragSave">Save image</button></div>
     <button class="big ghost bragGo" id="bragCopy">Copy challenge link</button><p class="note" id="bragTxt"></p>
     ${ch ? `<h3>Your challenge from ${bragEsc(ch.name)}</h3><p class="note">${vs.won >= vs.total ? 'You beat every stat. Brag about it!' : `You beat ${vs.won} of ${vs.total} stats so far.`}</p>${vs.html}<button class="ghost wide bragGo" id="bragDrop">Drop this challenge</button>` : ''}
-    <h3>Badges</h3><div class="bragBadges">${bragBadges(b).map(t => `<span>${bragEsc(t)}</span>`).join('')}</div>`, false);
+    ${BRAG_ARTS.some(k => b.art[k]) ? '' : '<p class="note">Your old save kept your best pour score but not which art it was. Pour a heart, tulip and rosetta in Practice latte art to put your best ones on the card.</p>'}${(S.stats.est && Object.keys(S.stats.est).length) ? '<p class="note">A + means at least: those numbers come from what your older save kept, and they keep counting up from here.</p>' : ''}<h3>Badges</h3><div class="bragBadges">${bragBadges(b).map(t => `<span>${bragEsc(t)}</span>`).join('')}</div>`, false);
   const draw = () => { const c = bragCard(bragStats(), story); try { $('bragImg').src = c.toDataURL('image/png'); } catch (e) {} return c; };
   let cv = draw(); const lg = bragLogoImg(); if (lg && !lg.complete) lg.onload = () => { if ($('bragImg')) cv = draw(); };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if ($('bragImg')) cv = draw(); });
@@ -2525,4 +2557,130 @@ function bragCheckChallenge() {
 { const b = $('bragMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openBrag(); }; }
 setTimeout(bragCheckChallenge, 400);
 Object.assign(window.__bc, { openBrag, bragCard, bragStats, bragCode, bragDecode, bragCheckChallenge });
+// ---------------- Export and import progress (move between Dev, Beta and other phones) ----------------
+const BC_ENV = (typeof window !== 'undefined' && window.BC_ENV) || 'beta';
+function saveCode() {
+  const o = { k: 'barista-city-save', v: 1, env: BC_ENV, at: new Date().toISOString(), s: S };
+  return 'BC1.' + btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function saveParse(txt) {
+  try {
+    txt = String(txt || '').trim(); if (txt.startsWith('{')) { const j = JSON.parse(txt); return j && j.k === 'barista-city-save' && j.s ? j : null; }
+    const m = txt.match(/BC1\.([A-Za-z0-9_-]+)/); if (!m) return null;
+    const j = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
+    return j && j.k === 'barista-city-save' && j.s && typeof j.s === 'object' ? j : null;
+  } catch (e) { return null; }
+}
+function saveSummary(s) { return `level ${s.lvl || 1}, ${s.coins || 0} coins, ${(s.stats && s.stats.served) || 0} drinks served`; }
+function saveExportUI() {
+  const code = saveCode(), box = $('saveBox');
+  box.innerHTML = `<p class="note">Your progress: ${saveSummary(S)}. Copy this code, or save it as a file, then use Import progress in the other copy.</p>
+    <textarea id="saveCodeTxt" rows="4" readonly style="width:100%;box-sizing:border-box;border-radius:12px;background:#24150e;color:var(--cream);border:2px solid #6b4a36;padding:8px;font:12px monospace">${code}</textarea>
+    <div class="pair"><button class="big" id="saveCopy">Copy code</button><button class="big warm" id="saveFile">Save as file</button></div><p class="note" id="saveMsg"></p>`;
+  $('saveCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); $('saveMsg').textContent = 'Copied. Paste it into Import progress in the other copy.'; } catch (e) { $('saveCodeTxt').select(); $('saveMsg').textContent = 'Press and hold the code to copy it.'; } };
+  $('saveFile').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = `barista-city-progress-lvl${S.lvl}.txt`; document.body.appendChild(a); a.click(); a.remove(); $('saveMsg').textContent = 'Saved to your downloads.'; };
+}
+function saveImportUI() {
+  const box = $('saveBox');
+  box.innerHTML = `<p class="note">Paste a progress code, or pick a saved progress file. It replaces the progress in this copy.</p>
+    <textarea id="saveIn" rows="4" placeholder="BC1.…" style="width:100%;box-sizing:border-box;border-radius:12px;background:#24150e;color:var(--cream);border:2px solid #6b4a36;padding:8px;font:12px monospace"></textarea>
+    <div class="pair"><button class="big" id="saveUse">Use this code</button><label class="big warm" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Pick a file<input type="file" id="saveFileIn" accept=".txt,.json,text/plain" hidden></label></div><p class="note" id="saveMsg"></p>`;
+  const use = txt => {
+    const j = saveParse(txt); if (!j) { $('saveMsg').textContent = "That doesn't look like a Barista City progress code."; return; }
+    box.innerHTML = `<p>Replace this copy's progress (${saveSummary(S)}) with the imported one (${saveSummary(j.s)})?</p><div class="pair"><button class="big red" id="saveYes">Replace my progress</button><button class="big warm" id="saveNo">Keep mine</button></div>`;
+    $('saveNo').onclick = () => { box.innerHTML = ''; };
+    $('saveYes').onclick = () => {
+      try { localStorage.setItem(SAVE_KEY + '-before-import', JSON.stringify(S)); } catch (e) {}
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(j.s)); localStorage.removeItem(SHIFT_KEY); } catch (e) {}
+      location.reload();
+    };
+  };
+  $('saveUse').onclick = () => use($('saveIn').value);
+  $('saveFileIn').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(use); };
+}
+if (BC_ENV === 'dev') document.body.classList.add('devBuild');
+Object.assign(window.__bc, { saveCode, saveParse });
+
+// ---------------- Updates: an installed app checks for a newer build each time it opens or comes back ----------------
+const BC_BUILD = +(((document.querySelector('script[src*="game.js?v="]') || {}).src || '').match(/v=(\d+)/) || [])[1] || 0;
+function bcUpdateNow() { try { if (G.running && !G.ended && typeof saveShift === 'function') saveShift(); } catch (e) {} const u = new URL(location.href); u.searchParams.set('v', String(bcUpdateNow.to || '')); location.replace(u.href); }
+function bcCheckUpdate() {
+  if (!BC_BUILD || !window.fetch) return;
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
+    if (!j || !(+j.v > BC_BUILD)) return; bcUpdateNow.to = +j.v;
+    const key = 'bc-upd-' + j.v; let tried = false; try { tried = sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (e) {}
+    if (!tried && !(G.running && !G.ended)) { bcUpdateNow(); return; }
+    if (document.getElementById('bcUpd')) return;
+    const b = document.createElement('button'); b.id = 'bcUpd'; b.className = 'bcUpd'; b.textContent = 'New version ready · tap to update';
+    b.onclick = bcUpdateNow; document.body.appendChild(b);
+  }).catch(() => {});
+}
+setTimeout(bcCheckUpdate, 1500);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) bcCheckUpdate(); });
+// ---------------- Gameplay stats (opt-in): sent to the developer so he can see how players do ----------------
+// Nothing is sent until the player says yes on the notice (S.settings.shareStats === true). Queued offline-safe.
+const BC_TQ = 'barista-city-statsq-v1', BC_PIDK = 'barista-city-pid';
+(function () { try { const k = new URLSearchParams(location.search).get('k'); if (k && /^[A-Za-z0-9_-]{10,64}$/.test(k)) localStorage.setItem('barista-city-dltoken', k); } catch (e) {} })();
+function bcPid(make) {
+  let id = null; try { id = localStorage.getItem(BC_PIDK); } catch (e) {}
+  if (!id && make) {
+    const r = (crypto && crypto.getRandomValues) ? Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('') : Math.random().toString(16).slice(2) + Date.now().toString(16);
+    id = 'p-' + r.slice(0, 24); try { localStorage.setItem(BC_PIDK, id); } catch (e) {}
+  }
+  return id;
+}
+function bcSnap() {
+  const st = S.stats, ab = st.artBest || {};
+  return { lvl: S.lvl, xp: S.xp, coins: S.coins, rep: Math.round(S.rep * 100) / 100, mode: S.settings.mode, gear: S.gear, tutDone: !!S.tutDone,
+    quests: (S.quests || []).map(q => ({ kind: q.kind, need: q.need, prog: q.prog })),
+    stats: { served: st.served, five: st.five, shifts: st.shifts, walkouts: st.walkouts, bestShift: st.bestShift, bestArt: st.bestArt, bestStreak: st.bestStreak || 0, bestCombo: st.bestCombo || 0,
+      perfectShots: st.perfectShots || 0, quests: st.quests || 0, cleanShifts: st.cleanShifts || 0, playSec: Math.round(st.playSec || 0), drinks: st.drinks || {}, est: st.est || null,
+      artBest: Object.fromEntries(Object.keys(ab).map(k => [k, { s: ab[k].s }])) } };
+}
+function bcQueue(ev) {
+  if (S.settings.shareStats !== true) return;
+  let q = []; try { q = JSON.parse(localStorage.getItem(BC_TQ) || '[]'); } catch (e) {}
+  q.push(Object.assign({ at: new Date().toISOString() }, ev)); q = q.slice(-40);
+  try { localStorage.setItem(BC_TQ, JSON.stringify(q)); } catch (e) {}
+  bcFlush();
+}
+let bcFlushing = false;
+function bcFlush() {
+  if (bcFlushing || S.settings.shareStats !== true || navigator.onLine === false || !window.fetch) return;
+  let q = []; try { q = JSON.parse(localStorage.getItem(BC_TQ) || '[]'); } catch (e) {}
+  if (!q.length) return;
+  const batch = q.slice(0, 30); bcFlushing = true;
+  let tok = null; try { tok = localStorage.getItem('barista-city-dltoken'); } catch (e) {}
+  fetch(BC_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true,
+    body: JSON.stringify({ action: 'stats', pid: bcPid(true), name: (S.settings.name || '').slice(0, 40), env: BC_ENV, version: BC_VERSION, build: BC_BUILD, token: tok,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, device: bcDevice(), events: batch }) })
+    .then(r => { if (r.ok) { let cur = []; try { cur = JSON.parse(localStorage.getItem(BC_TQ) || '[]'); } catch (e) {} localStorage.setItem(BC_TQ, JSON.stringify(cur.slice(batch.length))); } })
+    .catch(() => {}).then(() => { bcFlushing = false; });
+}
+function bcStatsShift(R, grade, avg, secs) {
+  bcQueue({ kind: 'shift', snap: bcSnap(), shift: { grade, points: R.points, served: R.served, walkouts: R.walkouts, avgStars: Math.round(avg * 100) / 100, stars: R.stars.slice(0, 60),
+    coins: R.coins, tips: R.tips, xp: R.xp, combo: R.combos || 0, rush: R.rush, quests: R.quests, perfShots: R.perfShots || 0, perfMilks: R.perfMilks || 0, drinks: R.drinks || {},
+    arts: (R.arts || []).slice(0, 30), secs: Math.round(secs), lvl0: R.lvl0, lvl: S.lvl, mode: S.settings.mode } });
+}
+function bcStatsNotice(after) {
+  openSheet(`<h2>Help improve Barista City</h2>
+    <p>Can the game send your play stats to the developer? He uses them to see how players do and to tune the game.</p>
+    <p class="note">It sends your level, coins, drinks served, star ratings, shift results, latte art scores, game settings, the name on your Brag card if you set one, your device type, language, and your approximate city and country from your connection. No email, contacts or photos. You can turn this off anytime in Settings, and that also deletes what was sent.</p>
+    <div class="pair"><button class="big" id="shareYes">Share my stats</button><button class="big warm" id="shareNo">No thanks</button></div>`, false);
+  const done = v => { bcSetShare(v); closeSheet(); if (after) after(); };
+  $('shareYes').onclick = () => done(true); $('shareNo').onclick = () => done(false);
+}
+function bcSetShare(v) {
+  const was = S.settings.shareStats === true; S.settings.shareStats = !!v; S.settings.shareSeen = true; save();
+  if (v && !was) bcQueue({ kind: 'open', snap: bcSnap() });
+  if (!v && was) { const id = bcPid(false); try { localStorage.removeItem(BC_TQ); } catch (e) {} if (id) fetch(BC_API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'stats_delete', pid: id }) }).catch(() => {}); }
+}
+// on open: send a summary if they agreed; ask once (after the tutorial, outside a shift, with no other sheet open) if they haven't been asked
+setTimeout(() => { if (S.settings.shareStats === true) bcQueue({ kind: 'open', snap: bcSnap() }); }, 3000);
+const bcAskTimer = setInterval(() => {
+  if (S.settings.shareSeen) { clearInterval(bcAskTimer); return; }
+  if (S.tutDone && !(G.running && !G.ended) && $('sheet').hidden && !G.artOpen && !document.querySelector('.pauseBox:not([hidden]), #pause:not([hidden])')) { clearInterval(bcAskTimer); bcStatsNotice(); }
+}, 5000);
+window.addEventListener('online', () => bcFlush());
+Object.assign(window.__bc, { bcSnap, bcQueue, bcFlush, bcStatsNotice, bcSetShare, bcPid });
 }
