@@ -2028,7 +2028,7 @@ function artDraw() {
     x.save(); x.globalAlpha = 0.85; x.translate(px0 + (artSet().cam.flip ? pw : 0), py0); x.scale(artSet().cam.flip ? -1 : 1, 1);
     x.drawImage(artCam.cv, 0, 0, pw, ph); x.restore();
     x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(px0, py0, pw, ph);
-    const m = artCam.mark; if (m) { x.strokeStyle = '#2aa392'; x.lineWidth = 3; x.beginPath(); x.arc(px0 + (artSet().cam.flip ? 1 - m.x : m.x) * pw, py0 + m.y * ph, 6 + 30 * Math.sqrt(m.area), 0, 7); x.stroke(); }
+    const m = artCam.mark; if (m) { const rr = Math.max(5, (m.r || Math.sqrt(m.area / Math.PI)) * pw), mx = px0 + (artSet().cam.flip ? 1 - m.x : m.x) * pw, my = py0 + m.y * ph; x.strokeStyle = '#2aa392'; x.lineWidth = 3; x.strokeRect(mx - rr, my - rr, rr * 2, rr * 2); }
     x.fillStyle = '#fff'; x.font = `${Math.round(11 * a.dpr)}px sans-serif`; x.fillText(!artCam.mark ? 'No dot seen' : a.high ? 'High pour' : 'Close pour', px0, py0 + ph + 14 * a.dpr);
   }
 }
