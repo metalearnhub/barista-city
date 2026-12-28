@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Barista City Beta 1.1.1 · Free café game for coffee lovers</title>
-<meta name="description" content="Barista City is a free café game. Work behind the bar of a busy café, make real coffee drinks and pour your own latte art. Beta 1.1.1, made by Dijae from Bacoor, Cavite, Philippines.">
-<meta property="og:title" content="Barista City · Beta 1.1.1">
+<title>Barista City Beta 1.2 · Free café game for coffee lovers</title>
+<meta name="description" content="Barista City is a free café game. Work behind the bar of a busy café, make real coffee drinks and pour your own latte art. Beta 1.2, made by Dijae from Bacoor, Cavite, Philippines.">
+<meta property="og:title" content="Barista City · Beta 1.2">
 <meta property="og:description" content="A free café game for coffee lovers: real drinks, real workflow, latte art you pour yourself.">
 <meta property="og:image" content="https://apps.dijaedadula.com/games/barista-city/get/img/share.jpg">
 <meta name="theme-color" content="#24150e">
@@ -58,7 +58,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.1.1</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.2</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -76,7 +76,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
     <div class="grid three">
       <div class="card"><img src="img/bar.jpg" alt="The espresso bar with grinder, machine, cups and counter spots" loading="lazy"><b>1. Make real drinks</b><p>Guests order lattes, cortados, mochas and more. You drag the cup, grind and tamp, pull the shot, steam the milk and serve, just like a real bar.</p></div>
       <div class="card"><img src="img/pour.jpg" alt="Pouring a latte art heart: drag right to left while levelling the phone" loading="lazy"><b>2. Pour latte art</b><p>Your finger is the pitcher and your phone is the cup. Tip it while you pour, then level it as you drag to finish a heart, tulip or rosetta.</p></div>
-      <div class="card"><img src="img/upgrades.jpg" alt="The upgrades list with machines, grinders and tools" loading="lazy"><b>3. Grow your café</b><p>Earn coins and points, finish quests and buy better machines, grinders and tools as you level up to Master barista.</p></div>
+      <div class="card"><img src="img/upgrades.jpg" alt="The upgrades list with premium machines, grinders and tools, all at top tier" loading="lazy"><b>3. Grow your café</b><p>Earn coins and points, finish quests and buy better machines, grinders and tools as you level up to Master barista.</p></div>
     </div>
     <img class="arts" src="img/arts.jpg" alt="Three finished latte arts: a heart, a tulip and a rosetta" loading="lazy">
   </section>
@@ -88,7 +88,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
       <li><b>19 real café drinks</b> with their true recipes, from espresso to Spanish latte and affogato.</li>
       <li><b>Latte art you pour yourself:</b> heart, tulip and rosetta, with phone tilt on phones.</li>
       <li><b>A busy café rush:</b> guests queue, wait and tip, and your star rating follows your service.</li>
-      <li><b>Quests, levels and upgrades,</b> with a goal to reach and endless play after it.</li>
+      <li><b>Quests, levels and premium upgrades:</b> shiny machines, grinders and tools to collect, with a goal to reach and endless play after it.</li>
       <li><b>Three ways to play:</b> Easy shows every step, Barista gives hints, Pro gives none.</li>
       <li><b>Real café sounds:</b> jazz, cups, chatter, the grinder, steam and the service bell.</li>
       <li><b>Brag and challenge:</b> share a card of your rank, stats and best latte art, and dare friends to beat it.</li>
@@ -130,6 +130,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.2 <span class="small">December 28, 2026</span></h3>
+    <ul><li>Premium gear: every upgrade on your bar is redrawn in steel, chrome, gold, walnut and copper. Higher upgrades shine, and the top ones sparkle.</li><li>Upgrades: each card shows the gear. Tap it to see it big, with its brand, cost and what it boosts.</li><li>Latte art follows the classic patterns: a solid heart, a stacked tulip and a fern-like rosetta. You pour with the cup turned, and it turns upright with the handle on the right when served.</li><li>Your pitcher on the latte art screen changes as you upgrade it.</li><li>Brag card: a new MY BAR row shows your machine, grinder and pitcher.</li><li>Fixed: importing progress could be lost while the game reloaded.</li></ul>
     <h3>Beta 1.1.1 <span class="small">December 28, 2026</span></h3>
     <ul><li>Shared gameplay stats now update right away when you change your card name or pour latte art (Practice included), and when you leave the game.</li><li>Play time now counts all the time the game is open on screen.</li></ul>
     <h3>Beta 1.1 <span class="small">December 28, 2026</span></h3>
@@ -163,7 +165,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </div></div>
 
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.1.1';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.2';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
