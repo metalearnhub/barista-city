@@ -1767,7 +1767,7 @@ function artHold(k) {
   const tilt = side ? Math.abs(b) : g, other = side ? Math.abs(g) : Math.abs(b);
   return { tilt, axisOk: other < 10 || tilt >= other - 3, side };
 }
-function artSet() { const st = S.settings.art = Object.assign({ b0: 0, g0: 0, tilt: 1, knock: 2, offset: 44, ask: 'ask', motion: true }, S.settings.art || {}); st.cam = Object.assign({ color: 'red', hue: 0, sat: 0.6, val: 0.6, near: 0.2, far: 0.05, flip: true }, st.cam || {}); return st; }
+function artSet() { const st = S.settings.art = Object.assign({ b0: 0, g0: 0, tilt: 1, knock: 2, offset: 44, ask: 'ask', motion: true }, S.settings.art || {}); delete st.cam; return st; }
 function artPatOk(k) { return LATTE_ART[k] && (LATTE_ART[k].lvl <= S.lvl || (art && art.practice)); }
 
 // ---------- sensors ----------
@@ -1821,13 +1821,12 @@ function artIntro() {
     <ol class="artHow">${ART_STEPS[a.target].map(s => `<li>${s}</li>`).join('')}</ol>
     <p class="artTiltTip">On a phone, tilt is part of it: tip the phone toward the pitcher (right side down) while you pour, then bring it back to level as you drag left. Computers skip this.</p>
     <button class="big" id="artGo">Start pouring</button>
-    <div class="pair"><button class="ghost" id="artSkip">${a.practice ? 'Close' : a.need ? 'Pour without art' : 'Just pour'}</button><button class="ghost" id="artCamGo">Camera pour (optional)</button></div>
+    <button class="ghost wide" id="artSkip">${a.practice ? 'Close' : a.need ? 'Pour without art' : 'Just pour'}</button>
     <button class="ghost wide" id="artCalBtn">Controls</button></div>`;
   artDemo($('artDemo'), a.target);
   if (!(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')) artSensorsOn();
   el.querySelectorAll('[data-pat]').forEach(b => b.onclick = () => { a.target = b.dataset.pat; artSet().last = a.target; save(); artIntro(); });
-  $('artGo').onclick = async () => { await artAskMotion(); artStart(false); };
-  $('artCamGo').onclick = async () => { await artAskMotion(); const ok = await artCamOn(); if (!ok) toast(artCam.err || 'The camera is not available, so touch pour is on.'); artStart(ok); };
+  $('artGo').onclick = async () => { await artAskMotion(); artStart(); };
   $('artSkip').onclick = () => artClose(null, true);
   $('artCalBtn').onclick = () => openArtCalibration(artIntro);
 }
@@ -1836,41 +1835,13 @@ function artIcon(k) {
   for (let y = 0; y < N; y += 4) for (let x = 0; x < N; x += 4) if (m[y * N + x]) s += `<rect x="${x}" y="${y}" width="4" height="4"/>`;
   return `<svg viewBox="0 0 ${N} ${N}" class="artIco"><circle cx="${N / 2}" cy="${N / 2}" r="${N / 2}" fill="#6b3d20"/><g fill="#fbf4e6">${s}</g></svg>`;
 }
-function artPhoneSvg(side) {
-  return `<div class="holdPic ${side ? 'side' : 'up'}"><div class="holdPhone"><div class="holdCup"></div></div><div class="holdPitcher"></div></div>`;
-}
-function artOrient(cam) {
-  const a = art, el = $('artBox'), H = ART_HOLD[a.target];
-  a.stage = 'orient'; a.holdOk = 0; a.orientSkip = false;
-  el.innerHTML = `<div class="artCard"><h2>${H.side ? 'Turn the phone sideways' : 'Hold the phone upright'}</h2>
-    ${artPhoneSvg(H.side)}
-    <p>${H.text}</p>
-    <div class="holdMeter"><i id="holdBand"></i><b id="holdNeedle"></b></div>
-    <p class="note" id="holdTxt">Waiting for the tilt sensor…</p>
-    <div class="pair"><button class="ghost" id="holdSkip">Pour anyway</button><button class="ghost" id="holdLevel">Set flat as level</button></div></div>`;
-  $('holdSkip').onclick = () => { a.orientSkip = artSensor.has; artGoPour(cam); };
-  $('holdLevel').onclick = () => { if (artSensor.beta != null) { const st = artSet(); st.b0 = artSensor.beta; st.g0 = artSensor.gamma; save(); toast('Level set', 'good'); } };
-  a.camWanted = cam; a.orientT = 0;
-  clearInterval(a.oiv); a.oiv = setInterval(artOrientTick, 100);
-}
-function artOrientTick() {
-  const a = art; if (!a || a.stage !== 'orient') { if (a) clearInterval(a.oiv); return; }
-  a.orientT += 0.1; const t = $('holdTxt'), nd = $('holdNeedle'); if (!t) return;
-  if (!artSensor.has) { t.textContent = a.orientT > 1.5 ? 'No tilt sensor found here. Tap Pour anyway to use touch only.' : 'Waiting for the tilt sensor…'; return; }
-  const h = artHold(a.target), ok = h.axisOk && h.tilt >= 12 && h.tilt <= 35;
-  if (nd) nd.style.left = clamp(50 + h.tilt * 1.2, 2, 98) + '%';
-  a.holdOk = ok ? a.holdOk + 0.1 : 0;
-  t.textContent = !h.axisOk ? (h.side ? 'Turn the phone sideways first.' : 'Turn the phone back upright first.') : h.tilt < 12 ? `Tip the right ${h.side ? 'end' : 'side'} down a bit more (${Math.round(h.tilt)}°).` : h.tilt > 35 ? `A little less tilt (${Math.round(h.tilt)}°).` : `Good, hold it there (${Math.round(h.tilt)}°)…`;
-  if (a.holdOk >= 0.7) artGoPour(a.camWanted);
-}
-function artGoPour(cam) { const a = art; clearInterval(a.oiv); artStart(cam && artCam.on); }
-function artStart(cam) {
-  const a = art, el = $('artBox'), N = ART_N; a.cam = !!cam && artCam.on; a.high = false; a.camMiss = 0; a.sensor = artSensor.has; a.oErr = 0; a.oT = 0; a.wrongWay = false; a.el = null; a.final = null; a.reveal = null; a.stepShown = null;
+function artStart() {
+  const a = art, el = $('artBox'), N = ART_N; a.high = false; a.sensor = artSensor.has; a.oErr = 0; a.oT = 0; a.wrongWay = false; a.el = null; a.final = null; a.reveal = null; a.stepShown = null;
   Object.assign(a, { ph: 'base', phT: 0, fill: 0, base: 0, baseRel: null, hold: 0, hits: 0, beat: 0, beatT: -0.8, beatDown: 0, beatHit: false, leaves: 0, laneT: 0, flipX: null, dirX: 0, pullStart: null, pullRes: null, pullTries: 0, holdAt: null, tilt0: null, prevDown: false, idle: 0, tiltGood: 0, tiltT: 0, tiltPeak: 0, tiltNow: null });
   a.stage = 'pour'; a.knocks = 0;
   const ghost = mode() === 'easy' || G.tutorial;
   el.innerHTML = `<div class="artHud"><div><b>${LATTE_ART[a.target].name}</b> <span id="artStep"></span></div><div class="artFill"><i id="artFillBar"></i></div></div>
-    <canvas id="artCv2"></canvas>${a.cam ? '<div class="artCamTip" id="artCamTip"></div>' : ''}
+    <canvas id="artCv2"></canvas>
     <div class="artBtns"><button id="artTap" class="ghost">Tap the cup</button></div>`;
   const cv = $('artCv2'), dpr = Math.min(2, window.devicePixelRatio || 1);
   const fit = () => { const r = cv.getBoundingClientRect(); cv.width = Math.max(200, r.width * dpr); cv.height = Math.max(200, r.height * dpr); };
@@ -1879,7 +1850,6 @@ function artStart(cam) {
   cv.addEventListener('pointerdown', artDown); cv.addEventListener('pointermove', artMove);
   cv.addEventListener('pointerup', artUp); cv.addEventListener('pointercancel', artUp);
   $('artTap').onclick = () => artKnock();
-  if ($('artCamTip')) $('artCamTip').onclick = () => { a.cam = false; artCamOff(); $('artCamTip').remove(); };
   a.last = performance.now(); if (!window.__bcNoRaf) a.raf = requestAnimationFrame(artFrame);
 }
 function artGeo() { const a = art, w = a.cv.width, h = a.cv.height, R = Math.min(w * 0.34, h * 0.32); return { w, h, R, cx: w / 2, cy: h * 0.5 }; }
@@ -1909,7 +1879,6 @@ function artKnock() {
 function artFrame(now) {
   const a = art; if (!a || a.stage !== 'pour') return;
   const dt = Math.min(0.05, (now - a.last) / 1000); a.last = now;
-  if (a.cam) artCamRead(a, dt);
   artStep(dt); artDraw();
   a.raf = requestAnimationFrame(artFrame);
 }
@@ -2052,18 +2021,10 @@ function artDraw() {
     x.restore(); x.globalAlpha = 1;
     x.fillStyle = 'rgba(42,163,146,0.9)'; x.beginPath(); x.arc(sx, sy, 4 * k + 2, 0, 7); x.fill();
   }
-  if (a.cam && artCam.cv) {                                    // small camera preview so you can aim
-    const pw = Math.round(g.w * 0.26), ph = Math.round(pw * 0.75), px0 = g.w - pw - 10, py0 = Math.round(g.h * 0.12);
-    x.save(); x.globalAlpha = 0.85; x.translate(px0 + (artSet().cam.flip ? pw : 0), py0); x.scale(artSet().cam.flip ? -1 : 1, 1);
-    x.drawImage(artCam.cv, 0, 0, pw, ph); x.restore();
-    x.strokeStyle = '#fff'; x.lineWidth = 2; x.strokeRect(px0, py0, pw, ph);
-    const m = artCam.mark; if (m) { const rr = Math.max(5, (m.r || Math.sqrt(m.area / Math.PI)) * pw), mx = px0 + (artSet().cam.flip ? 1 - m.x : m.x) * pw, my = py0 + m.y * ph; x.strokeStyle = '#2aa392'; x.lineWidth = 3; x.strokeRect(mx - rr, my - rr, rr * 2, rr * 2); }
-    x.fillStyle = '#fff'; x.font = `${Math.round(11 * a.dpr)}px sans-serif`; x.fillText(!artCam.mark ? 'No dot seen' : a.high ? 'High pour' : 'Close pour', px0, py0 + ph + 14 * a.dpr);
-  }
 }
 function artFinish() {
   const a = art; if (!a || a.stage !== 'pour') return;
-  a.stage = 'reveal'; cancelAnimationFrame(a.raf); if (a.h) { a.h.stop(); a.h = null; } artCamOff();
+  a.stage = 'reveal'; cancelAnimationFrame(a.raf); if (a.h) { a.h.stop(); a.h = null; }
   const res = artScore(a); a.res = res; a.final = res.spec; a.reveal = 0;
   SFX.play(res.score >= 0.7 ? 'sparkle' : 'glass');
   const t0 = performance.now();
@@ -2079,7 +2040,7 @@ function artResult() {
     <p>${res.why}${res.art && !a.need && !a.practice ? ' Extra tip when you serve it.' : ''}</p>
     <button class="big" id="artOk">Done</button><button class="ghost" id="artAgain">Pour again</button></div>`;
   $('artOk').onclick = () => artClose(res.art ? res : null, false);
-  $('artAgain').onclick = async () => { a.fill = 0; a.base = 0; a.fullAt = null; a.final = null; a.reveal = null; a.el = null; const cam = a.cam && await artCamOn(); artStart(cam); };
+  $('artAgain').onclick = async () => { a.fill = 0; a.base = 0; a.fullAt = null; a.final = null; a.reveal = null; a.el = null; artStart(); };
 }
 // ---------- drawing the milk ----------
 const ART_WHITE = '#fdf8ee';
@@ -2266,7 +2227,7 @@ function artScore(a) {
 function artClose(res, skipped) {
   const a = art; if (!a) return;
   if (a.raf) cancelAnimationFrame(a.raf); if (a.h) a.h.stop();
-  clearInterval(a.oiv); artCamOff(); $('artBox').hidden = true; G.artOpen = false; art = null;
+  $('artBox').hidden = true; G.artOpen = false; art = null;
   if (a.practice) { last = performance.now(); return; }
   const p = a.p; p.job = null;
   finishPour(p, skipped ? null : res, a.c);
@@ -2274,122 +2235,17 @@ function artClose(res, skipped) {
   last = performance.now(); renderAll();
 }
 
-// ---------- camera pour: the selfie camera follows a coloured dot on your fingertip ----------
-// Frames are read into a tiny canvas on the phone and dropped right away. Nothing is recorded or sent.
-const artCam = { on: false, stream: null, video: null, cv: null, ctx: null, mark: null, err: '', skip: 0 };
-async function artCamOn() {
-  if (artCam.on) return true;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { artCam.err = 'This browser has no camera access, so touch pour is on.'; return false; }
-  try {
-    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 30 } }, audio: false });
-    const v = artCam.video || (artCam.video = document.createElement('video')); v.setAttribute('playsinline', ''); v.muted = true; v.srcObject = st; await v.play();
-    artCam.stream = st; artCam.cv = artCam.cv || document.createElement('canvas'); artCam.cv.width = ART_CW; artCam.cv.height = ART_CH;
-    artCam.ctx = artCam.cv.getContext('2d', { willReadFrequently: true }); artCam.on = true; artCam.err = ''; return true;
-  } catch (e) { artCam.err = e && e.name === 'NotAllowedError' ? 'Camera permission was not given, so touch pour is on.' : 'The camera could not start, so touch pour is on.'; return false; }
-}
-function artCamOff() { artCam.trk = null; if (artCam.stream) artCam.stream.getTracks().forEach(t => t.stop()); artCam.stream = null; artCam.on = false; artCam.mark = null; if (artCam.video) artCam.video.srcObject = null; }
-function artHsv(r, g, b) { const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0; if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; } return [h, mx ? d / mx : 0, mx / 255]; }
-function artCamMatch(h, s, v, c) {
-  const hd = x => { const d = Math.abs(h - x) % 360; return Math.min(d, 360 - d); };
-  if (c.color === 'red') return hd(0) < 22 && s > 0.45 && v > 0.25;
-  if (c.color === 'green') return hd(125) < 32 && s > 0.4 && v > 0.2;
-  if (c.color === 'blue') return hd(215) < 30 && s > 0.4 && v > 0.2;
-  if (c.color === 'white') return s < 0.2 && v > 0.82;
-  if (c.sat < 0.22) return s < 0.25 && Math.abs(v - c.val) < 0.14;
-  return hd(c.hue) < 18 && s > Math.max(0.25, c.sat * 0.6) && v > 0.18;
-}
-function artCamDetect(D, w, h, c) {
-  let n = 0, sx = 0, sy = 0; const hit = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) { const [H, Sx, V] = artHsv(D[i * 4], D[i * 4 + 1], D[i * 4 + 2]); if (artCamMatch(H, Sx, V, c)) { hit[i] = 1; n++; sx += i % w; sy += (i / w) | 0; } }
-  if (n < 4) return null;
-  // keep the pixels near the main blob so a red shirt in the corner doesn't pull the dot
-  const cx = sx / n, cy = sy / n, R = w * 0.2; let m = 0, mx = 0, my = 0;
-  for (let i = 0; i < w * h; i++) if (hit[i]) { const x = i % w, y = (i / w) | 0; if ((x - cx) ** 2 + (y - cy) ** 2 < R * R) { m++; mx += x; my += y; } }
-  if (m < 4) return null;
-  return { x: mx / m / w, y: my / m / h, area: m / (w * h) };
-}
-// Follow any object you pick: learn the colours inside your box against the rest of the picture,
-// then each frame slide a window to where those colours are densest (mean shift).
-const ART_CW = 96, ART_CH = 72;
-function artBin(D, i) { return (D[i * 4] >> 5) * 64 + (D[i * 4 + 1] >> 5) * 8 + (D[i * 4 + 2] >> 5); }
-function artLearn(D, w, h, b) {
-  const T = new Float32Array(512), B = new Float32Array(512); let nt = 0, nb = 0;
-  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, sx = Math.max(1, (b.x1 - b.x0) / 3), sy = Math.max(1, (b.y1 - b.y0) / 3);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = artBin(D, y * w + x);
-    if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) { const g = Math.exp(-((x - cx) ** 2) / (2 * sx * sx) - ((y - cy) ** 2) / (2 * sy * sy)); T[k] += g; nt += g; if (g < 0.3) { B[k] += 1 - g; nb += 1 - g; } }
-    else { B[k]++; nb++; } }
-  const H = []; for (let k = 0; k < 512; k++) { const t = T[k] / Math.max(1, nt), bg = B[k] / Math.max(1, nb); H.push(t > 0.004 ? Math.round(Math.max(0, (t / (t + bg) - 0.5) / 0.5) * 100) / 100 : 0); }
-  let a = 0; for (let i = 0; i < w * h; i++) if (H[artBin(D, i)] > 0.5) a++;
-  return { hist: H, area: a / (w * h) };
-}
-function artTrack(D, w, h, c, again) {
-  const H = c.hist, wt = i => H[artBin(D, i)];
-  let t = artCam.trk;
-  if (!t) {                                                   // find it anywhere in the picture
-    let s = 0, sx = 0, sy = 0; for (let i = 0; i < w * h; i++) { const v = wt(i); if (v > 0.5) { s += v; sx += v * (i % w); sy += v * ((i / w) | 0); } }
-    if (s < 3) return null; t = { x: sx / s, y: sy / s, r: Math.max(4, Math.sqrt((c.area || 0.02) * w * h / Math.PI) * 1.6) };
-  }
-  for (let it = 0; it < 5; it++) {                            // mean shift toward the densest match
-    const R = t.r * 1.6; let s = 0, sx = 0, sy = 0;
-    for (let y = Math.max(0, t.y - R | 0); y < Math.min(h, t.y + R + 1); y++) for (let x = Math.max(0, t.x - R | 0); x < Math.min(w, t.x + R + 1); x++) {
-      const v = wt(y * w + x); if (v > 0.5) { s += v; sx += v * x; sy += v * y; } }
-    if (s < 2) { artCam.trk = null; return again ? null : artTrack(D, w, h, c, true); }
-    const nx = sx / s, ny = sy / s, mv = Math.hypot(nx - t.x, ny - t.y); t.x = nx; t.y = ny; if (mv < 0.3) break;
-  }
-  let n = 0; const R = t.r * 1.6;
-  for (let y = Math.max(0, t.y - R | 0); y < Math.min(h, t.y + R + 1); y++) for (let x = Math.max(0, t.x - R | 0); x < Math.min(w, t.x + R + 1); x++) if (wt(y * w + x) > 0.5) n++;
-  if (n < 3) { artCam.trk = null; return again ? null : artTrack(D, w, h, c, true); }
-  t.r = clamp(t.r * 0.6 + Math.sqrt(n / Math.PI) * 1.4 * 0.4, 3, w / 3); artCam.trk = t;
-  return { x: t.x / w, y: t.y / h, area: n / (w * h), r: t.r / w };
-}
-function artCamFrame() {
-  const v = artCam.video; if (!artCam.on || !v || v.readyState < 2) return null;
-  artCam.ctx.drawImage(v, 0, 0, ART_CW, ART_CH);
-  const id = artCam.ctx.getImageData(0, 0, ART_CW, ART_CH), c = artSet().cam;
-  artCam.data = id.data;
-  artCam.mark = c.color === 'object' && c.hist ? artTrack(id.data, ART_CW, ART_CH, c) : artCamDetect(id.data, ART_CW, ART_CH, c);
-  return artCam.mark;
-  return artCam.mark;
-}
-function artCamRead(a, dt) {
-  if (++artCam.skip % 2) return;                        // every other frame saves battery
-  const m = artCamFrame(), c = artSet().cam;
-  if (a.ptr != null) return;                            // a finger on the screen takes over
-  const tip = $('artCamTip');
-  if (!m) { a.camMiss += dt * 2; if (a.pour) { a.pour = false; if (a.h) a.h.set(0.05); }
-    if (tip) tip.textContent = a.camMiss > 3 ? 'Can\'t see the dot. Add light or use a brighter red. Tap here for touch pour.' : 'Hold your fingertip dot above the screen to pour'; return; }
-  a.camMiss = 0;
-  const u = clamp((c.flip ? 0.5 - m.x : m.x - 0.5) * 2.4, -1.1, 1.1), v = clamp((m.y - 0.5) * 2.4, -1.1, 1.1);
-  const hgt = clamp((Math.sqrt(m.area) - c.far) / Math.max(0.02, c.near - c.far), 0, 1);
-  const now = performance.now(), L = a.lastPt; const nu = L ? L[0] * 0.4 + u * 0.6 : u, nv = L ? L[1] * 0.4 + v * 0.6 : v;
-  if (L) { const ddt = Math.max(0.016, (now - L[2]) / 1000); a.pvx = a.pvx * 0.4 + ((nu - L[0]) / ddt) * 0.6; a.pvy = a.pvy * 0.4 + ((nv - L[1]) / ddt) * 0.6; }
-  a.lastPt = [nu, nv, now]; a.sx = nu; a.sy = nv; a.high = hgt < 0.45;
-  const g = artGeo(); a.px = g.cx + nu * g.R; a.py = g.cy + nv * g.R;
-  if (!a.pour) { a.pour = true; if (!a.h) a.h = SFX.loop('pour'); }
-  if (a.h) a.h.set(a.high ? 0.6 : 1);
-  if (a.ph === 'base') a.high = false;
-  if (tip) tip.textContent = a.ph === 'base' ? 'Pouring the base. Lift your hand away to stop.' : a.high ? 'Bring your hand closer to pour the art' : 'Close pour: the white is landing';
-}
 function openArtPractice() {
   openArt(null, null, null, true);
 }
 
 // ---------- calibration ----------
-function openArtCalibration(back, tab) {
+function openArtCalibration(back) {
   artSensorsOn(); const st = artSet();
   let el = $('artBox'); if (!el) { el = document.createElement('div'); el.id = 'artBox'; document.body.appendChild(el); }
-  el.hidden = false; if (artCal) clearInterval(artCal.iv); artCal = { back, knock0: artSensor.knocks, knockFlash: 0, tab: tab || 'cam' };
+  el.hidden = false; if (artCal) clearInterval(artCal.iv); artCal = { back, knock0: artSensor.knocks, knockFlash: 0 };
   const iosAsk = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
-  const camTab = artCal.tab === 'cam';
   el.innerHTML = `<div class="artCard cal"><h2>Latte art controls</h2>
-    <div class="calTabs"><button id="calTabCam" class="${camTab ? 'on' : ''}">Camera</button><button id="calTabTilt" class="${camTab ? '' : 'on'}">Tilt and touch</button></div>
-    ${camTab ? `
-    <p class="note">Pick what the camera should follow: your nail, a sticker, a pen cap, anything with a clear colour. Hold the phone flat, screen up, with that hand above it.</p>
-    <div class="calPrev"><canvas id="calCamCv" width="320" height="240"></canvas><button class="big" id="calCam">Start the camera</button></div>
-    <p class="note" id="calCamTxt">The camera picture stays on your phone. Nothing is recorded or sent.</p>
-    <div class="setrow"><span>Follow</span><select id="calColor"><option value="object">The thing I pick (drag a box)</option><option value="red">Any red dot</option><option value="green">Any green dot</option><option value="blue">Any blue dot</option><option value="white">Any white dot</option></select></div>
-    <div class="pair"><button class="ghost" id="calRepick">Re-pick</button><button class="ghost" id="calFlipBtn">Swap left/right</button></div>
-    <div class="pair"><button class="ghost" id="calNear">Set close (hand low)</button><button class="ghost" id="calFar">Set high (hand up)</button></div>` : `
     <div class="calLevel"><svg viewBox="-50 -50 100 100"><circle r="46" fill="#fbf8f2" stroke="#d9cfbf" stroke-width="3"/><circle r="36" fill="#6b3d20"/><circle id="calDot" r="9" fill="#fbf4e6"/></svg>
       <p id="calRead">Waiting for the tilt sensor…</p></div>
     ${iosAsk ? '<button class="ghost" id="calPerm">Allow motion sensors</button>' : ''}
@@ -2400,12 +2256,10 @@ function openArtCalibration(back, tab) {
     <div class="setrow"><span>Spout above fingertip</span><input type="range" id="calOff" min="0" max="90" step="2" value="${st.offset}"></div>
     <p class="note">Phone screens can't feel a fingernail, so you pour with your fingertip and the spout is drawn this far above it, like a nail tip.</p>
     <div class="setrow"><span>Use motion sensors</span><input type="checkbox" id="calMotion" ${st.motion ? 'checked' : ''}></div>
-    <div class="setrow"><span>Optional art</span><select id="calAsk"><option value="ask">Ask me</option><option value="never">Never ask</option></select></div>`}
+    <div class="setrow"><span>Optional art</span><select id="calAsk"><option value="ask">Ask me</option><option value="never">Never ask</option></select></div>
     </div><div class="calBar"><button class="big" id="calDone">Done</button></div>`;
-  $('calTabCam').onclick = () => openArtCalibration(back, 'cam');
-  $('calTabTilt').onclick = () => openArtCalibration(back, 'tilt');
-  $('calDone').onclick = () => { clearInterval(artCal.iv); if (!art || art.stage !== 'pour') artCamOff(); const b = artCal.back; artCal = null; if (b) b(); else $('artBox').hidden = true; };
-  if (camTab) artCalCam(st); else artCalTilt(st);
+  $('calDone').onclick = () => { clearInterval(artCal.iv); const b = artCal.back; artCal = null; if (b) b(); else $('artBox').hidden = true; };
+  artCalTilt(st);
 }
 function artCalTilt(st) {
   $('calAsk').value = st.ask;
@@ -2423,46 +2277,8 @@ function artCalTilt(st) {
     const n = artSensor.knocks - artCal.knock0; k.textContent = n ? `Knocks felt: ${n}` : 'Knock the phone gently on the table to test.';
   }, 100);
 }
-function artCalCam(st) {
-  const cv = $('calCamCv'), W = 320, H = 240, sel = $('calColor'); sel.value = st.cam.color === 'custom' ? 'red' : st.cam.color;
-  let box = null, picking = false;
-  const toFrame = (px, py) => { const fx = px / W, fy = py / H; return [(st.cam.flip ? 1 - fx : fx) * ART_CW, fy * ART_CH]; };
-  const pos = e => { const r = cv.getBoundingClientRect(); return [clamp((e.clientX - r.left) / r.width * W, 0, W), clamp((e.clientY - r.top) / r.height * H, 0, H)]; };
-  const start = async () => { if (await artCamOn()) { $('calCam').hidden = true; if (st.cam.color === 'object' && !st.cam.hist) picking = true; } else toast(artCam.err.replace(', so touch pour is on', '')); };
-  $('calCam').onclick = start;
-  if (artCam.on) $('calCam').hidden = true;
-  sel.onchange = e => { st.cam.color = e.target.value; artCam.trk = null; save(); if (st.cam.color === 'object' && !st.cam.hist) picking = true; };
-  $('calRepick').onclick = () => { st.cam.color = 'object'; sel.value = 'object'; picking = true; artCam.trk = null; toast('Drag a box around the thing to follow'); };
-  $('calFlipBtn').onclick = () => { st.cam.flip = !st.cam.flip; save(); };
-  cv.onpointerdown = e => { if (!artCam.on || !artCam.data) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} const p = pos(e); box = { a: p, b: p }; };
-  cv.onpointermove = e => { if (box) { e.preventDefault(); box.b = pos(e); } };
-  cv.onpointerup = e => {
-    if (!box) return; let [x0, y0] = box.a, [x1, y1] = box.b;
-    if (Math.abs(x1 - x0) < 12 && Math.abs(y1 - y0) < 12) { x0 -= 18; x1 += 18; y0 -= 18; y1 += 18; }   // a tap picks a small box around the spot
-    const p0 = toFrame(Math.min(x0, x1), Math.min(y0, y1)), p1 = toFrame(Math.max(x0, x1), Math.max(y0, y1));
-    const b = { x0: Math.max(0, Math.min(p0[0], p1[0]) | 0), x1: Math.min(ART_CW - 1, Math.max(p0[0], p1[0]) | 0), y0: Math.max(0, p0[1] | 0), y1: Math.min(ART_CH - 1, p1[1] | 0) };
-    const L = artLearn(artCam.data, ART_CW, ART_CH, b);
-    Object.assign(st.cam, { color: 'object', hist: L.hist, area: L.area, near: Math.sqrt(L.area) * 1.3, far: Math.sqrt(L.area) * 0.5 });
-    artCam.trk = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2, r: Math.max(3, Math.min(b.x1 - b.x0, b.y1 - b.y0) / 2) };
-    sel.value = 'object'; box = null; picking = false; save(); toast('Locked on. Move it around: the box should stick.', 'good');
-  };
-  artCal.iv = setInterval(() => {
-    const t = $('calCamTxt'); if (!cv.isConnected) return;
-    const x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, W, H);
-    if (!artCam.on) return;
-    const f = st.cam.flip, m = artCamFrame();
-    x.save(); x.translate(f ? W : 0, 0); x.scale(f ? -1 : 1, 1); x.drawImage(artCam.video, 0, 0, W, H); x.restore();
-    if (box) { x.strokeStyle = '#ffd34d'; x.lineWidth = 3; x.setLineDash([6, 4]); x.strokeRect(box.a[0], box.a[1], box.b[0] - box.a[0], box.b[1] - box.a[1]); x.setLineDash([]); }
-    if (m && !box) { const cx = (f ? 1 - m.x : m.x) * W, cy = m.y * H, rr = Math.max(10, (m.r || Math.sqrt(m.area / Math.PI)) * W);
-      x.strokeStyle = '#2aa392'; x.lineWidth = 3; x.strokeRect(cx - rr, cy - rr, rr * 2, rr * 2); x.fillStyle = '#2aa392'; x.beginPath(); x.arc(cx, cy, 4, 0, 7); x.fill(); }
-    const hg = m ? clamp((Math.sqrt(m.area) - st.cam.far) / Math.max(0.02, st.cam.near - st.cam.far), 0, 1) : 0;
-    t.textContent = picking || (st.cam.color === 'object' && !st.cam.hist) ? 'Drag a box around the thing you want to follow, or tap it.' : m ? `Following it. Pour height: ${hg < 0.45 ? 'high' : 'close'} (${Math.round(hg * 100)}%)` : 'Lost it. Move it back into view, add light, or tap Re-pick.';
-  }, 66);
-  $('calNear').onclick = () => { const m = artCam.mark; if (!m) return toast('Nothing followed yet'); st.cam.near = Math.sqrt(m.area); if (st.cam.far >= st.cam.near) st.cam.far = st.cam.near * 0.4; save(); toast('Close pour set', 'good'); };
-  $('calFar').onclick = () => { const m = artCam.mark; if (!m) return toast('Nothing followed yet'); st.cam.far = Math.sqrt(m.area); if (st.cam.near <= st.cam.far) st.cam.near = st.cam.far * 2.5; save(); toast('High pour set', 'good'); };
-}
 { const b = $('artCalMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtCalibration(null); }; }
 { const b = $('artPracMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtPractice(); }; }
-Object.assign(window.__bc, { artDraw, artPaint, artLive, artPull, artPhase, artLearn, artTrack, artOrientTick, artHold, openArt, openArtPractice, artCamDetect, artCamRead, artCam, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artDemo, artIcon, artKnock, artSensor, openArtCalibration });
+Object.assign(window.__bc, { artDraw, artPaint, artLive, artPull, artPhase, artHold, openArt, openArtPractice, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artDemo, artIcon, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 }
