@@ -257,3 +257,15 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 #artBox h3{font-family:'Baloo 2',sans-serif;font-size:18px;margin:16px 0 2px;text-align:left}
 #artBox #calCamCv{width:192px;height:144px;border-radius:12px;border:2px solid #7a5a3a;display:block;margin:6px auto;background:#000}
 #artBox .artCamTip{position:absolute;left:14px;right:14px;bottom:72px;background:rgba(0,0,0,.55);border-radius:12px;padding:8px 10px;font-size:14px;text-align:center}
+#artBox .holdPic{position:relative;width:200px;height:150px;margin:10px auto;perspective:420px}
+#artBox .holdPhone{position:absolute;left:72px;top:18px;width:56px;height:108px;border-radius:12px;background:#2c2f33;border:3px solid #8a949c;display:flex;align-items:center;justify-content:center;transform-style:preserve-3d}
+#artBox .holdCup{width:40px;height:40px;border-radius:50%;background:radial-gradient(circle,#fbf4e6 0 30%,#7a4526 32%);box-shadow:0 0 0 4px #fbf8f2}
+#artBox .holdPitcher{position:absolute;right:4px;top:10px;width:34px;height:42px;background:#c9d1d6;border-radius:4px 4px 8px 8px;transform:rotate(-35deg)}
+#artBox .holdPic.side .holdPhone{animation:holdSide 3.2s ease-in-out infinite}
+#artBox .holdPic.up .holdPhone{animation:holdUp 3.2s ease-in-out infinite}
+@keyframes holdSide{0%,10%{transform:none}40%{transform:rotateZ(90deg)}70%,100%{transform:rotateZ(90deg) rotateX(-26deg)}}
+@keyframes holdUp{0%,20%{transform:none}60%,100%{transform:rotateY(26deg)}}
+#artBox .holdMeter{position:relative;height:14px;border-radius:8px;background:rgba(255,255,255,.15);margin:8px 0}
+#artBox .holdMeter i{position:absolute;left:64%;width:28%;top:0;bottom:0;background:#2aa392;border-radius:8px;opacity:.7}
+#artBox .holdMeter b{position:absolute;top:-4px;width:6px;height:22px;margin-left:-3px;background:#fff;border-radius:3px;left:50%}
+@media (prefers-reduced-motion:reduce){#artBox .holdPic .holdPhone{animation:none;transform:rotateZ(90deg)}#artBox .holdPic.up .holdPhone{transform:rotateY(26deg)}}

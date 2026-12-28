@@ -1755,18 +1755,33 @@ const ART_STEPS = {
   tulip: ['Pour into the middle to build the base.', 'Pour a blob, lift, then push a new blob into it.', 'Make 3 stacked blobs, then swipe down through them.'],
   rosetta: ['Pour into the middle to build the base.', 'Wiggle side to side while you slowly move up.', 'At the top, swipe straight down through the leaf.'],
 };
+const ART_HOLD = {
+  heart: { side: true, text: 'Turn the phone sideways, long side facing you, and tip the right end down a little, like tilting the cup toward your pitcher.' },
+  tulip: { side: false, text: 'Keep the phone upright and tip its right side down a little, like tilting the cup toward your pitcher.' },
+  rosetta: { side: false, text: 'Keep the phone upright and tip its right side down a little, like tilting the cup toward your pitcher.' },
+};
+// how far the cup is tipped toward the pitcher hand, and whether the phone is turned the right way
+function artHold(k) {
+  const side = ART_HOLD[k].side, g = artSensor.rg, b = artSensor.rb;
+  const tilt = side ? Math.abs(b) : g, other = side ? Math.abs(g) : Math.abs(b);
+  return { tilt, axisOk: other < 10 || tilt >= other - 3, side };
+}
 function artSet() { const st = S.settings.art = Object.assign({ b0: 0, g0: 0, tilt: 1, knock: 2, offset: 44, ask: 'ask', motion: true }, S.settings.art || {}); st.cam = Object.assign({ color: 'red', hue: 0, sat: 0.6, val: 0.6, near: 0.2, far: 0.05, flip: true }, st.cam || {}); return st; }
 function artPatOk(k) { return LATTE_ART[k] && (LATTE_ART[k].lvl <= S.lvl || (art && art.practice)); }
 
 // ---------- sensors ----------
-const artSensor = { tx: 0, ty: 0, beta: null, gamma: null, lastA: null, knocks: 0, lastKnock: 0, on: false };
+const artSensor = { tx: 0, ty: 0, rg: 0, rb: 0, has: false, beta: null, gamma: null, lastA: null, knocks: 0, lastKnock: 0, on: false };
 function artSensorsOn() {
   if (artSensor.on) return; artSensor.on = true;
   window.addEventListener('deviceorientation', e => {
     if (e.beta == null) return; const st = artSet();
     artSensor.beta = e.beta; artSensor.gamma = e.gamma;
-    if (!st.motion) { artSensor.tx = artSensor.ty = 0; return; }
-    artSensor.tx = clamp((e.gamma - st.g0) / 30 * st.tilt, -1, 1); artSensor.ty = clamp((e.beta - st.b0) / 30 * st.tilt, -1, 1);
+    if (!st.motion) { artSensor.tx = artSensor.ty = 0; artSensor.has = false; return; }
+    artSensor.has = true; artSensor.rg = e.gamma - st.g0; artSensor.rb = e.beta - st.b0;
+    // turn device tilt into screen directions, so the milk runs downhill however the screen is rotated
+    const ang = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) % 360, g = artSensor.rg, b = artSensor.rb;
+    const sx = ang === 90 ? -b : ang === 270 || ang === -90 ? b : ang === 180 ? -g : g, sy = ang === 90 ? g : ang === 270 || ang === -90 ? -g : ang === 180 ? -b : b;
+    artSensor.tx = clamp(sx / 30 * st.tilt, -1, 1); artSensor.ty = clamp(sy / 30 * st.tilt, -1, 1);
   });
   window.addEventListener('devicemotion', e => {
     const a = e.accelerationIncludingGravity; if (!a || a.x == null) return; const st = artSet();
@@ -1801,13 +1816,13 @@ function artIntro() {
     <h2>${a.practice ? 'Practice latte art' : a.need ? `${who} asked for a ${LATTE_ART[a.need].name.toLowerCase()}` : 'Latte art is optional'}</h2>
     <p>${a.practice ? 'No guest is waiting. Try the controls as often as you like.' : a.need ? 'Pour it to serve this order.' : 'Pour a good one for an extra tip.'}</p>
     ${a.need ? `<div class="artPats one">${artIcon(a.need)}</div>` : `<div class="artPats">${pats}</div>`}
-    <ol class="artHow">${ART_STEPS[a.target].map(s => `<li>${s}</li>`).join('')}</ol>
+    <ol class="artHow"><li>${ART_HOLD[a.target].text}</li>${ART_STEPS[a.target].map(s => `<li>${s}</li>`).join('')}</ol>
     <p class="note">The phone is the cup: tilt it, and knock it on the table (or tap with a second finger) to settle the milk. Touch pour: your fingertip is the pitcher. Camera pour: hold the phone flat and pour with a red dot on your fingertip above the screen.</p>
     <div class="pair"><button class="big" id="artGo">Touch pour</button><button class="big alt" id="artCamGo">Camera pour</button></div>
     <div class="pair"><button class="ghost" id="artSkip">${a.practice ? 'Close' : a.need ? 'Pour without art' : 'Just pour'}</button><button class="ghost" id="artCalBtn">Calibrate</button></div></div>`;
   el.querySelectorAll('[data-pat]').forEach(b => b.onclick = () => { a.target = b.dataset.pat; artSet().last = a.target; save(); artIntro(); });
-  $('artGo').onclick = async () => { await artAskMotion(); artStart(false); };
-  $('artCamGo').onclick = async () => { await artAskMotion(); const ok = await artCamOn(); if (!ok) toast(artCam.err || 'The camera is not available, so touch pour is on.'); artStart(ok); };
+  $('artGo').onclick = async () => { await artAskMotion(); artOrient(false); };
+  $('artCamGo').onclick = async () => { await artAskMotion(); const ok = await artCamOn(); if (!ok) toast(artCam.err || 'The camera is not available, so touch pour is on.'); artOrient(ok); };
   $('artSkip').onclick = () => artClose(null, true);
   $('artCalBtn').onclick = () => openArtCalibration(artIntro);
 }
@@ -1816,8 +1831,36 @@ function artIcon(k) {
   for (let y = 0; y < N; y += 4) for (let x = 0; x < N; x += 4) if (m[y * N + x]) s += `<rect x="${x}" y="${y}" width="4" height="4"/>`;
   return `<svg viewBox="0 0 ${N} ${N}" class="artIco"><circle cx="${N / 2}" cy="${N / 2}" r="${N / 2}" fill="#6b3d20"/><g fill="#fbf4e6">${s}</g></svg>`;
 }
+function artPhoneSvg(side) {
+  return `<div class="holdPic ${side ? 'side' : 'up'}"><div class="holdPhone"><div class="holdCup"></div></div><div class="holdPitcher"></div></div>`;
+}
+function artOrient(cam) {
+  const a = art, el = $('artBox'), H = ART_HOLD[a.target];
+  a.stage = 'orient'; a.holdOk = 0; a.orientSkip = false;
+  el.innerHTML = `<div class="artCard"><h2>${H.side ? 'Turn the phone sideways' : 'Hold the phone upright'}</h2>
+    ${artPhoneSvg(H.side)}
+    <p>${H.text}</p>
+    <div class="holdMeter"><i id="holdBand"></i><b id="holdNeedle"></b></div>
+    <p class="note" id="holdTxt">Waiting for the tilt sensor…</p>
+    <div class="pair"><button class="ghost" id="holdSkip">Pour anyway</button><button class="ghost" id="holdLevel">Set flat as level</button></div></div>`;
+  $('holdSkip').onclick = () => { a.orientSkip = artSensor.has; artGoPour(cam); };
+  $('holdLevel').onclick = () => { if (artSensor.beta != null) { const st = artSet(); st.b0 = artSensor.beta; st.g0 = artSensor.gamma; save(); toast('Level set', 'good'); } };
+  a.camWanted = cam; a.orientT = 0;
+  clearInterval(a.oiv); a.oiv = setInterval(artOrientTick, 100);
+}
+function artOrientTick() {
+  const a = art; if (!a || a.stage !== 'orient') { if (a) clearInterval(a.oiv); return; }
+  a.orientT += 0.1; const t = $('holdTxt'), nd = $('holdNeedle'); if (!t) return;
+  if (!artSensor.has) { t.textContent = a.orientT > 1.5 ? 'No tilt sensor found here. Tap Pour anyway to use touch only.' : 'Waiting for the tilt sensor…'; return; }
+  const h = artHold(a.target), ok = h.axisOk && h.tilt >= 12 && h.tilt <= 35;
+  if (nd) nd.style.left = clamp(50 + h.tilt * 1.2, 2, 98) + '%';
+  a.holdOk = ok ? a.holdOk + 0.1 : 0;
+  t.textContent = !h.axisOk ? (h.side ? 'Turn the phone sideways first.' : 'Turn the phone back upright first.') : h.tilt < 12 ? `Tip the right ${h.side ? 'end' : 'side'} down a bit more (${Math.round(h.tilt)}°).` : h.tilt > 35 ? `A little less tilt (${Math.round(h.tilt)}°).` : `Good, hold it there (${Math.round(h.tilt)}°)…`;
+  if (a.holdOk >= 0.7) artGoPour(a.camWanted);
+}
+function artGoPour(cam) { const a = art; clearInterval(a.oiv); artStart(cam && artCam.on); }
 function artStart(cam) {
-  const a = art, el = $('artBox'), N = ART_N; a.cam = !!cam && artCam.on; a.high = false; a.camMiss = 0;
+  const a = art, el = $('artBox'), N = ART_N; a.cam = !!cam && artCam.on; a.high = false; a.camMiss = 0; a.sensor = artSensor.has; a.oErr = 0; a.oT = 0; a.wrongWay = false;
   a.stage = 'pour'; a.F = new Float32Array(N * N); a.U = new Float32Array(N * N); a.V = new Float32Array(N * N);
   a.F2 = new Float32Array(N * N); a.U2 = new Float32Array(N * N); a.V2 = new Float32Array(N * N);
   a.I = new Int16Array(N * N); a.I2 = new Int16Array(N * N); a.pulse = 1; a.log = []; a.lastFlip = 0; a.knocks = 0; a.P = null;
@@ -1871,7 +1914,12 @@ function artStep(dt) {
   const a = art, N = ART_N, F = a.F, U = a.U, V = a.V, I = a.I; a.t += dt;
   const tx = artSensor.tx, ty = artSensor.ty;
   a.slosh[0] += (tx - a.slosh[0]) * Math.min(1, dt * 5); a.slosh[1] += (ty - a.slosh[1]) * Math.min(1, dt * 5);
-  const inCup = Math.hypot(a.sx, a.sy) < 0.97, pouring = a.pour && inCup, close = a.fill >= 0.5 && !a.high;
+  let held = true;
+  if (a.sensor && artSensor.has) {
+    const h = artHold(a.target); a.wrongWay = !h.axisOk; held = !a.wrongWay;
+    if (a.pour && held) { const want = 22 * (1 - a.fill); a.oErr += Math.max(0, Math.abs(h.tilt - want) - 9) * dt; a.oT += dt; }
+  }
+  const inCup = Math.hypot(a.sx, a.sy) < 0.97, pouring = a.pour && inCup && held, close = a.fill >= 0.5 && !a.high;
   const speed = Math.hypot(a.pvx, a.pvy);
   if (pouring) {
     a.fill = Math.min(1, a.fill + dt * 0.115);
@@ -1918,7 +1966,8 @@ function artStep(dt) {
   // steps text, progress
   const area = artArea();
   const step = a.fill < 0.5 ? 0 : area < 0.1 ? 1 : 2;
-  if (step !== a.stepShown) { a.stepShown = step; const t = $('artStep'); if (t) t.textContent = ART_STEPS[a.target][step]; }
+  const stepKey = a.wrongWay ? -1 : step;
+  if (stepKey !== a.stepShown) { a.stepShown = stepKey; const t = $('artStep'); if (t) t.textContent = a.wrongWay ? (ART_HOLD[a.target].side ? 'Turn the phone sideways to keep pouring.' : 'Turn the phone upright to keep pouring.') : ART_STEPS[a.target][step]; }
   const fb = $('artFillBar'); if (fb) fb.style.width = (a.fill * 100).toFixed(0) + '%';
   const dn = $('artDone'); if (dn) dn.disabled = a.fill < 0.8;
   if (a.fill >= 1 && !a.pour) artFinish();
@@ -1993,7 +2042,7 @@ function artFinish() {
   const miss = res && a.need && res.pattern !== a.need;
   el.innerHTML = `<div class="artCard">${pic ? `<img class="artPic" src="${pic}" alt="Your latte art">` : ''}
     <h2>${res ? `${LATTE_ART[res.pattern].name} ${Math.round(res.score * 100)}%` : 'No art showed up'}</h2>
-    <p>${!res ? 'The milk sank in. Pour closer and slower after the cup is half full.' : miss ? `That looks like a ${LATTE_ART[res.pattern].name.toLowerCase()}, but ${a.o ? a.o.name : 'the guest'} asked for a ${LATTE_ART[a.need].name.toLowerCase()}.` : res.gesture && res.gesture.pull < 0.3 ? 'Finish with a quick swipe through the middle to shape it.' : res.score >= 0.85 ? 'Beautiful pour.' : res.score >= 0.6 ? 'Nice shape. Knock the cup to tighten the edges.' : 'It is there, but loose. Keep the pitcher close and move with purpose.'}
+    <p>${!res ? 'The milk sank in. Pour closer and slower after the cup is half full.' : miss ? `That looks like a ${LATTE_ART[res.pattern].name.toLowerCase()}, but ${a.o ? a.o.name : 'the guest'} asked for a ${LATTE_ART[a.need].name.toLowerCase()}.` : res.orient < 0.6 ? 'Tip the cup toward the pitcher at the start, then level it out as the cup fills.' : res.gesture && res.gesture.pull < 0.3 ? 'Finish with a quick swipe through the middle to shape it.' : res.score >= 0.85 ? 'Beautiful pour.' : res.score >= 0.6 ? 'Nice shape. Knock the cup to tighten the edges.' : 'It is there, but loose. Keep the pitcher close and move with purpose.'}
     ${res && !a.need && !a.practice ? ' Extra tip when you serve it.' : ''}</p>
     <button class="big" id="artOk">Done</button><button class="ghost" id="artAgain">Pour again</button></div>`;
   $('artOk').onclick = () => artClose(res, false);
@@ -2054,12 +2103,13 @@ function artScore(a) {
   const sym = 1 - Math.min(1, diff / Math.max(1, area));
   const crisp = a.knocks > 0 ? 1 : 0.5;
   const score = clamp((0.6 + 0.4 * gs.pull) * (gs[best] * 0.55 + clamp((iou(best) - 0.1) / 0.4, 0, 1) * 0.25 + sym * 0.1 + crisp * 0.05 + tier('pitcher') * 0.02 + (a.base > 0.6 ? 0.03 : 0)), 0.1, 1);
-  return { pattern: best, score, poured: true, gesture: gs };
+  const orient = a.orientSkip ? 0.7 : a.sensor && a.oT > 0.5 ? clamp(1 - (a.oErr / a.oT) / 15, 0, 1) : 1;
+  return { pattern: best, score: clamp(score * (0.82 + 0.18 * orient), 0.1, 1), poured: true, gesture: gs, orient };
 }
 function artClose(res, skipped) {
   const a = art; if (!a) return;
   if (a.raf) cancelAnimationFrame(a.raf); if (a.h) a.h.stop();
-  artCamOff(); $('artBox').hidden = true; G.artOpen = false; art = null;
+  clearInterval(a.oiv); artCamOff(); $('artBox').hidden = true; G.artOpen = false; art = null;
   if (a.practice) { last = performance.now(); return; }
   const p = a.p; p.job = null;
   finishPour(p, skipped ? null : res, a.c);
@@ -2189,6 +2239,6 @@ function openArtCalibration(back) {
 }
 { const b = $('artCalMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtCalibration(null); }; }
 { const b = $('artPracMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtPractice(); }; }
-Object.assign(window.__bc, { openArt, openArtPractice, artCamDetect, artCamRead, artCam, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artKnock, artSensor, openArtCalibration });
+Object.assign(window.__bc, { artOrientTick, artHold, openArt, openArtPractice, artCamDetect, artCamRead, artCam, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 }
