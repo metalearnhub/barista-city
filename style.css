@@ -276,3 +276,5 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 #artBox .calPrev .big{position:absolute;left:15%;right:15%;top:50%;width:70%;transform:translateY(-50%);margin:0}
 #artBox .calBar{position:sticky;bottom:0;padding:10px 18px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,#1a0f0a 30%);max-width:380px;margin:0 auto}
 #artBox .calBar .big{margin:0}
+#artBox #artDemo{display:block;width:200px;height:200px;margin:6px auto 2px}
+#artBox .ghost.wide{width:100%}

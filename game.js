@@ -1743,18 +1743,18 @@ Object.assign(window.__bc, { pauseGame, resumeGame, saveShift, restoreShift });
 
 // =====================================================================
 // Latte art. The phone is the cup (tilt it, knock it on the table),
-// your fingertip is the pitcher spout (drawn a little above the finger,
-// like a nail tip). Milk is a small fluid simulation on the crema, so the
-// shape comes from how you actually pour.
+// your fingertip is the pitcher spout (drawn a little above the finger).
+// The pour is three guided steps; the art is drawn clean from how well you did them.
 // =====================================================================
 const ART_N = 96; let ART_PUSH = 5, ART_DEP = 1.7;
 let art = null, artCal = null;
 const ART_PATS = ['heart', 'tulip', 'rosetta'];
 const ART_STEPS = {
-  heart: ['Pour into the middle to build the base.', 'Hold still in the centre and let a white circle grow.', 'Swipe quickly straight down through the circle.'],
-  tulip: ['Pour into the middle to build the base.', 'Pour a blob, lift, then push a new blob into it.', 'Make 3 stacked blobs, then swipe down through them.'],
-  rosetta: ['Pour into the middle to build the base.', 'Wiggle side to side while you slowly move up.', 'At the top, swipe straight down through the leaf.'],
+  heart: ['Hold to pour the base. Let go in the green zone.', 'Press and hold in the middle until the ring is full.', 'Swipe down along the arrow.'],
+  tulip: ['Hold to pour the base. Let go in the green zone.', 'Press each glowing dot as it lights up.', 'Swipe down along the arrow.'],
+  rosetta: ['Hold to pour the base. Let go in the green zone.', 'Hold and swipe side to side while the guide moves up.', 'Swipe down along the arrow.'],
 };
+const ART_BASE = [0.38, 0.66];   // the green zone for letting go of the base
 const ART_HOLD = {
   heart: { side: true, text: 'Turn the phone sideways, long side facing you, and tip the right end down a little, like tilting the cup toward your pitcher.' },
   tulip: { side: false, text: 'Keep the phone upright and tip its right side down a little, like tilting the cup toward your pitcher.' },
@@ -1815,14 +1815,17 @@ function artIntro() {
   el.innerHTML = `<div class="artCard">
     <h2>${a.practice ? 'Practice latte art' : a.need ? `${who} asked for a ${LATTE_ART[a.need].name.toLowerCase()}` : 'Latte art is optional'}</h2>
     <p>${a.practice ? 'No guest is waiting. Try the controls as often as you like.' : a.need ? 'Pour it to serve this order.' : 'Pour a good one for an extra tip.'}</p>
-    ${a.need ? `<div class="artPats one">${artIcon(a.need)}</div>` : `<div class="artPats">${pats}</div>`}
-    <ol class="artHow"><li>${ART_HOLD[a.target].text}</li>${ART_STEPS[a.target].map(s => `<li>${s}</li>`).join('')}</ol>
-    <p class="note">The phone is the cup: tilt it, and knock it on the table (or tap with a second finger) to settle the milk. Touch pour: your fingertip is the pitcher. Camera pour: hold the phone flat and pour with your hand above it; the camera follows the thing you picked in Calibrate (a red dot by default).</p>
-    <div class="pair"><button class="big" id="artGo">Touch pour</button><button class="big alt" id="artCamGo">Camera pour</button></div>
-    <div class="pair"><button class="ghost" id="artSkip">${a.practice ? 'Close' : a.need ? 'Pour without art' : 'Just pour'}</button><button class="ghost" id="artCalBtn">Calibrate</button></div></div>`;
+    ${a.need ? '' : `<div class="artPats">${pats}</div>`}
+    <canvas id="artDemo" width="220" height="220"></canvas>
+    <ol class="artHow">${ART_STEPS[a.target].map(s => `<li>${s}</li>`).join('')}</ol>
+    <p class="note">Bonus, not required: ${ART_HOLD[a.target].text}</p>
+    <button class="big" id="artGo">Start pouring</button>
+    <div class="pair"><button class="ghost" id="artSkip">${a.practice ? 'Close' : a.need ? 'Pour without art' : 'Just pour'}</button><button class="ghost" id="artCamGo">Camera pour (optional)</button></div>
+    <button class="ghost wide" id="artCalBtn">Controls</button></div>`;
+  artDemo($('artDemo'), a.target);
   el.querySelectorAll('[data-pat]').forEach(b => b.onclick = () => { a.target = b.dataset.pat; artSet().last = a.target; save(); artIntro(); });
-  $('artGo').onclick = async () => { await artAskMotion(); artOrient(false); };
-  $('artCamGo').onclick = async () => { await artAskMotion(); const ok = await artCamOn(); if (!ok) toast(artCam.err || 'The camera is not available, so touch pour is on.'); artOrient(ok); };
+  $('artGo').onclick = async () => { await artAskMotion(); artStart(false); };
+  $('artCamGo').onclick = async () => { await artAskMotion(); const ok = await artCamOn(); if (!ok) toast(artCam.err || 'The camera is not available, so touch pour is on.'); artStart(ok); };
   $('artSkip').onclick = () => artClose(null, true);
   $('artCalBtn').onclick = () => openArtCalibration(artIntro);
 }
@@ -1861,13 +1864,14 @@ function artOrientTick() {
 function artGoPour(cam) { const a = art; clearInterval(a.oiv); artStart(cam && artCam.on); }
 function artStart(cam) {
   const a = art, el = $('artBox'), N = ART_N; a.cam = !!cam && artCam.on; a.high = false; a.camMiss = 0; a.sensor = artSensor.has; a.oErr = 0; a.oT = 0; a.wrongWay = false; a.el = null; a.final = null; a.reveal = null; a.stepShown = null;
+  Object.assign(a, { ph: 'base', phT: 0, fill: 0, base: 0, baseRel: null, hold: 0, hits: 0, beat: 0, beatT: -0.8, beatDown: 0, beatHit: false, leaves: 0, laneT: 0, flipX: null, dirX: 0, pullStart: null, pullRes: null, pullTries: 0, prevDown: false, idle: 0, tiltGood: 0, tiltT: 0 });
   a.stage = 'pour'; a.F = new Float32Array(N * N); a.U = new Float32Array(N * N); a.V = new Float32Array(N * N);
   a.F2 = new Float32Array(N * N); a.U2 = new Float32Array(N * N); a.V2 = new Float32Array(N * N);
   a.I = new Int16Array(N * N); a.I2 = new Int16Array(N * N); a.pulse = 1; a.log = []; a.lastFlip = 0; a.knocks = 0; a.P = null;
   const ghost = mode() === 'easy' || G.tutorial;
   el.innerHTML = `<div class="artHud"><div><b>${LATTE_ART[a.target].name}</b> <span id="artStep"></span></div><div class="artFill"><i id="artFillBar"></i></div></div>
     <canvas id="artCv2"></canvas>${a.cam ? '<div class="artCamTip" id="artCamTip"></div>' : ''}
-    <div class="artBtns"><button id="artTap" class="ghost">Tap the cup</button><button id="artDone" class="big" disabled>Finish</button></div>`;
+    <div class="artBtns"><button id="artTap" class="ghost">Tap the cup</button></div>`;
   const cv = $('artCv2'), dpr = Math.min(2, window.devicePixelRatio || 1);
   const fit = () => { const r = cv.getBoundingClientRect(); cv.width = Math.max(200, r.width * dpr); cv.height = Math.max(200, r.height * dpr); };
   fit(); a.cv = cv; a.dpr = dpr; a.ghost = ghost; a.tpl = artTemplate(a.target);
@@ -1876,7 +1880,6 @@ function artStart(cam) {
   cv.addEventListener('pointerup', artUp); cv.addEventListener('pointercancel', artUp);
   $('artTap').onclick = () => artKnock();
   if ($('artCamTip')) $('artCamTip').onclick = () => { a.cam = false; artCamOff(); $('artCamTip').remove(); };
-  $('artDone').onclick = () => artFinish();
   a.last = performance.now(); if (!window.__bcNoRaf) a.raf = requestAnimationFrame(artFrame);
 }
 function artGeo() { const a = art, w = a.cv.width, h = a.cv.height, R = Math.min(w * 0.34, h * 0.32); return { w, h, R, cx: w / 2, cy: h * 0.5 }; }
@@ -1910,45 +1913,57 @@ function artFrame(now) {
   artStep(dt); artDraw();
   a.raf = requestAnimationFrame(artFrame);
 }
+// The pour is three big, forgiving steps: base, the art move, the pull-through.
 function artStep(dt) {
-  const a = art; a.t += dt;
-  const tx = artSensor.tx, ty = artSensor.ty;
-  a.slosh[0] += (tx - a.slosh[0]) * Math.min(1, dt * 5); a.slosh[1] += (ty - a.slosh[1]) * Math.min(1, dt * 5);
-  let held = true;
-  if (a.sensor && artSensor.has) {
-    const h = artHold(a.target); a.wrongWay = !h.axisOk; held = !a.wrongWay;
-    if (a.pour && held) { const want = 22 * (1 - a.fill); a.oErr += Math.max(0, Math.abs(h.tilt - want) - 9) * dt; a.oT += dt; }
-  }
-  const inCup = Math.hypot(a.sx, a.sy) < 0.97, pouring = a.pour && inCup && held;
-  const speed = Math.hypot(a.pvx, a.pvy), E = a.el || (a.el = { blobs: [], ribs: [], pull: [], closeT: 0, highT: 0 });
-  if (pouring) {
-    a.fill = Math.min(1, a.fill + dt * 0.115);
-    if (a.fill < 0.5) a.base = Math.min(1, a.base + dt * 0.25);         // high pour first: milk dives under the crema
-    else if (a.high) { E.highT += dt; a.base = Math.min(1, a.base + dt * 0.25); }   // still high: it keeps sinking
-    else {
-      E.closeT += dt;
-      if (!a.wasPouring) a.pulse++;
-      const flip = Math.abs(a.pvx) > 0.4 && Math.sign(a.pvx) !== a.lastSx && a.t - a.lastFlip > 0.1;
-      if (flip) { a.lastSx = Math.sign(a.pvx); a.lastFlip = a.t; a.pulse++; if (speed < 3.5 && Math.abs(a.pvy) < 1.2) E.ribs.push({ x: a.sx, y: a.sy, s: a.lastSx }); }
-      a.log.push({ t: a.t, x: a.sx, y: a.sy, vx: a.pvx, vy: a.pvy, s: speed });
-      if (speed > 1 && Math.abs(a.pvy) > Math.abs(a.pvx) * 1.5) E.pull.push([a.sx, a.sy]);   // the pull-through
-      else if (speed < 0.6) {                                                                  // holding still: a white blob grows
-        let b = E.blobs[E.blobs.length - 1];
-        if (!b || b.pulse !== a.pulse && Math.hypot(b.x - a.sx, b.y - a.sy) > 0.06 || Math.hypot(b.x - a.sx, b.y - a.sy) > 0.18) { b = { x: a.sx, y: a.sy, r: 0.05, pulse: a.pulse }; E.blobs.push(b); }
-        b.r = Math.min(0.62, b.r + dt * 0.26 / (1 + b.r * 2));
-        for (const o of E.blobs) if (o !== b) { const dx = o.x - b.x, dy = o.y - b.y, d = Math.hypot(dx, dy) || 1; o.x += dx / d * dt * 0.06; o.y += dy / d * dt * 0.06; o.r = Math.min(0.7, o.r + dt * 0.03); }
+  const a = art; a.t += dt; a.phT += dt;
+  a.slosh[0] += (artSensor.tx - a.slosh[0]) * Math.min(1, dt * 5); a.slosh[1] += (artSensor.ty - a.slosh[1]) * Math.min(1, dt * 5);
+  if (a.sensor && artSensor.has && a.pour) { const h = artHold(a.target); a.tiltT += dt; if (h.axisOk && h.tilt >= 6 && h.tilt <= 38) a.tiltGood += dt; }
+  if (a.needLift && !(a.pour && !a.high)) a.needLift = false;
+  const pressed = !!a.pour && !a.needLift, close = pressed && !a.high, was = a.prevDown; a.prevDown = a.ph === 'base' ? pressed : close;
+  const now = a.prevDown, went = !was && now, left = was && !now;
+  let msg = ART_STEPS[a.target][a.ph === 'base' ? 0 : a.ph === 'draw' ? 1 : 2];
+  if (a.ph === 'base') {
+    if (pressed) { a.fill = Math.min(0.8, a.fill + dt * 0.17); a.base = Math.min(1, a.fill / 0.5); }
+    if (pressed) msg = a.fill < ART_BASE[0] ? 'Keep holding: the base is filling…' : a.fill <= ART_BASE[1] ? 'Let go now!' : 'Let go!';
+    if ((left && a.fill >= 0.12) || a.fill >= 0.8) { a.baseRel = a.fill; artPhase('draw'); }
+  } else if (a.ph === 'draw') {
+    if (close) a.fill = Math.min(0.94, a.fill + dt * 0.1);
+    if (a.target === 'heart') {
+      if (close) { a.hold += dt; msg = a.hold < 1 ? 'Keep holding…' : a.hold <= 2.6 ? 'Ring is full: let go!' : 'Let go!'; }
+      if ((left && a.hold > 0.25) || a.hold > 3.6) artPhase('pull');
+    } else if (a.target === 'tulip') {
+      a.beatT += dt;
+      if (a.beatT > 0 && close) { a.beatDown += dt; if (a.beatDown >= 0.22 && !a.beatHit) { a.beatHit = true; a.hits++; SFX.play('tap'); } }
+      if (a.beatT >= 1.3) { a.beat++; a.beatT = 0; a.beatHit = false; a.beatDown = 0; if (a.beat >= 3) artPhase('pull'); }
+      msg = a.beatT < 0 ? 'Get ready: press each dot when it glows' : a.beatHit ? 'Nice. Lift and wait for the next dot.' : `Press dot ${a.beat + 1} now`;
+    } else {
+      if (close) {
+        a.laneT += dt;
+        if (a.flipX == null) a.flipX = a.sx;
+        const d = Math.sign(a.sx - a.flipX);
+        if (d && d !== a.dirX && Math.abs(a.sx - a.flipX) >= 0.06) { if (a.dirX) { a.leaves++; SFX.play('tap'); } a.dirX = d; a.flipX = a.sx; }
+        else if (d === a.dirX && Math.abs(a.sx - a.flipX) > 0) a.flipX = d > 0 ? Math.max(a.flipX, a.sx) : Math.min(a.flipX, a.sx);
+        msg = a.leaves < 3 ? 'Swipe left and right…' : `Leaves: ${a.leaves}. Keep going…`;
       }
+      if (a.laneT >= 4.2 || a.leaves >= 12) artPhase('pull');
     }
+    if (!close) { a.idle += dt; if (a.idle > 7) artPhase('pull'); } else a.idle = 0;
+  } else if (a.ph === 'pull') {
+    if (went) a.pullStart = { x: a.sx, y: a.sy };
+    if (a.pullStart && (left || (close && a.sy - a.pullStart.y > 0.6))) artPull({ x: a.sx, y: a.sy });
+    if (close) a.fill = Math.min(1, a.fill + dt * 0.25);
+    if (a.pullTries && !a.pullRes) msg = 'Swipe further down, all the way along the arrow.';
+    if (a.pullRes || a.phT > 5) { artFinish(); return; }
   }
-  a.wasPouring = pouring && a.fill >= 0.5 && !a.high;
-  if (a.settle > 0) a.settle = Math.max(0, a.settle - dt * 2.5);
-  const step = a.fill < 0.5 ? 0 : E.closeT < 1 ? 1 : 2, stepKey = a.wrongWay ? -1 : a.high && a.fill >= 0.5 && a.pour ? -2 : step;
-  if (stepKey !== a.stepShown) { a.stepShown = stepKey; const t = $('artStep'); if (t) t.textContent = a.wrongWay ? (ART_HOLD[a.target].side ? 'Turn the phone sideways to keep pouring.' : 'Turn the phone upright to keep pouring.') : stepKey === -2 ? 'Too high: bring the pitcher close so the white lands on top.' : ART_STEPS[a.target][step]; }
+  if (msg !== a.stepShown) { a.stepShown = msg; const t = $('artStep'); if (t) t.textContent = msg; }
   const fb = $('artFillBar'); if (fb) fb.style.width = (a.fill * 100).toFixed(0) + '%';
-  const dn = $('artDone'); if (dn) dn.disabled = a.fill < 0.8;
-  if (a.fill >= 1 && !a.pour) artFinish();
-  if (a.fill >= 1 && a.pour && !a.fullAt) a.fullAt = a.t;
-  if (a.fullAt && a.t - a.fullAt > 0.6) artFinish();
+}
+function artPhase(p) { const a = art; a.ph = p; a.phT = 0; a.idle = 0; a.pullStart = null; a.needLift = !!a.pour && !a.high && !(p === 'pull' && a.target === 'rosetta'); a.prevDown = false; }
+function artPull(e) {
+  const a = art, s = a.pullStart; a.pullStart = null;
+  const dx = e.x - s.x, dy = e.y - s.y;
+  if (dy < 0.3) { a.pullTries++; if (a.pullTries < 3) return; }
+  a.pullRes = { ok: dy >= 0.3, ang: Math.atan2(dx, Math.max(0.01, dy)), off: (s.x + e.x) / 2, len: dy };
 }
 function artDraw() {
   const a = art, cv = a.cv, x = cv.getContext && cv.getContext('2d'), N = ART_N, g = artGeo(); if (!x) return;
@@ -1970,7 +1985,7 @@ function artDraw() {
   const ox = a.slosh[0] * g.R * 0.06, oy = a.slosh[1] * g.R * 0.06;
   x.save(); x.translate(ox, oy);
   if (a.final) artPaint(x, g, a.final, a.reveal == null ? 1 : a.reveal);
-  if (!a.final || a.reveal < 1) { x.globalAlpha = a.final ? 1 - a.reveal : 1; artPaintLive(x, g, a); x.globalAlpha = 1; }
+  if (!a.final || a.reveal < 1) { x.globalAlpha = a.final ? 1 - a.reveal : 1; artLive(x, g, a); x.globalAlpha = 1; }
   x.restore();
   if (a.ghost && !a.final) {
     if (!a.ghostCv) { const gc = a.ghostCv = document.createElement('canvas'); gc.width = gc.height = N; const gx = gc.getContext('2d'), im = gx.createImageData(N, N);
@@ -2022,16 +2037,78 @@ function artResult() {
 }
 // ---------- drawing the milk ----------
 const ART_WHITE = '#fdf8ee';
-function artPaintLive(x, g, a) {
-  const E = a.el; if (!E) return; const P = (u, v) => [g.cx + u * g.R, g.cy + v * g.R];
-  if (E.highT > 0.4) { x.fillStyle = 'rgba(250,240,225,0.18)'; for (let i = 0; i < 5; i++) { const [px, py] = P(Math.sin(i * 2.1) * 0.4, Math.cos(i * 1.7) * 0.35); x.beginPath(); x.arc(px, py, g.R * (0.08 + i % 3 * 0.03), 0, 7); x.fill(); } }
-  x.fillStyle = ART_WHITE; x.shadowColor = 'rgba(255,248,235,0.7)'; x.shadowBlur = g.R * 0.04;
-  E.blobs.forEach((b, i) => { const [px, py] = P(b.x, b.y); x.beginPath(); x.arc(px, py, b.r * g.R, 0, 7); x.fill();
-    if (i < E.blobs.length - 1) { x.shadowBlur = 0; x.strokeStyle = 'rgba(150,95,55,0.55)'; x.lineWidth = g.R * 0.015; x.beginPath(); x.arc(px, py, b.r * g.R * 0.78, 0, 7); x.stroke(); x.shadowBlur = g.R * 0.04; } });
-  x.strokeStyle = ART_WHITE; x.lineCap = 'round';
-  for (const r of E.ribs) { const [px, py] = P(r.x, r.y); x.lineWidth = g.R * 0.05; x.beginPath(); x.moveTo(px - g.R * 0.14, py - g.R * 0.03); x.quadraticCurveTo(px, py + g.R * 0.07, px + g.R * 0.14, py - g.R * 0.03); x.stroke(); }
-  if (E.pull.length > 1) { x.lineWidth = g.R * 0.035; x.beginPath(); E.pull.forEach(([u, v], i) => { const [px, py] = P(u, v); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); }
-  x.shadowBlur = 0;
+function artLiveSpec(a) {
+  if (a.target === 'heart') return a.hold > 0.05 ? { kind: 'heart', cx: 0, cy: 0, size: clamp(0.18 + a.hold * 0.2, 0.18, 0.62), pull: false } : null;
+  if (a.target === 'tulip') return a.hits ? { kind: 'tulip', cx: 0, cy: 0, size: 0.55, layers: a.hits, pull: false } : null;
+  return a.leaves ? { kind: 'rosetta', cx: 0, cy: 0, size: 0.42, leaves: Math.max(2, a.leaves), pull: false } : null;
+}
+function artLive(x, g, a) {
+  const R = g.R, t = a.t;
+  const sp = artLiveSpec(a); if (sp) artPaint(x, g, sp, 1);
+  x.save(); x.lineCap = 'round';
+  if (a.ph === 'draw' && a.target === 'heart') {           // a ring that fills while you hold
+    const f = clamp(a.hold / 1.4, 0, 1), good = a.hold >= 1 && a.hold <= 2.6;
+    x.strokeStyle = 'rgba(255,255,255,0.2)'; x.lineWidth = R * 0.04; x.beginPath(); x.arc(g.cx, g.cy, R * 0.8, 0, 7); x.stroke();
+    x.strokeStyle = good ? '#3fd0a0' : a.hold > 2.6 ? '#f0a040' : '#fff'; x.beginPath(); x.arc(g.cx, g.cy, R * 0.8, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); x.stroke();
+    if (a.hold < 0.05) { x.fillStyle = `rgba(255,255,255,${0.35 + 0.25 * Math.sin(t * 5)})`; x.beginPath(); x.arc(g.cx, g.cy, R * 0.1, 0, 7); x.fill(); }
+  }
+  if (a.ph === 'draw' && a.target === 'tulip') {           // three dots, bottom to top
+    for (let i = 0; i < 3; i++) { const cy = g.cy + R * (0.38 - i * 0.38), on = i === a.beat && a.beatT >= 0, done = i < a.beat;
+      x.strokeStyle = done ? '#3fd0a0' : on ? '#fff' : 'rgba(255,255,255,0.35)'; x.lineWidth = R * 0.03;
+      x.beginPath(); x.arc(g.cx, cy, R * (on ? 0.14 + 0.03 * Math.sin(t * 10) : 0.12), 0, 7); x.stroke();
+      if (on && !a.beatHit) { x.fillStyle = 'rgba(255,255,255,0.25)'; x.fill(); } }
+  }
+  if (a.ph === 'draw' && a.target === 'rosetta') {         // a lane to swipe across while the guide moves up
+    const y = g.cy + R * (0.5 - clamp(a.laneT / 4.2, 0, 1) * 1.0);
+    x.setLineDash([R * 0.04, R * 0.04]); x.strokeStyle = 'rgba(255,255,255,0.35)'; x.lineWidth = R * 0.015;
+    for (const s of [-1, 1]) { x.beginPath(); x.moveTo(g.cx + s * R * 0.24, g.cy + R * 0.55); x.lineTo(g.cx + s * R * 0.24, g.cy - R * 0.55); x.stroke(); }
+    x.setLineDash([]); x.strokeStyle = '#fff'; x.lineWidth = R * 0.03; x.beginPath(); x.moveTo(g.cx - R * 0.3, y); x.lineTo(g.cx + R * 0.3, y); x.stroke();
+    x.fillStyle = '#fff'; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(g.cx + s * R * 0.36, y); x.lineTo(g.cx + s * R * 0.3, y - R * 0.05); x.lineTo(g.cx + s * R * 0.3, y + R * 0.05); x.fill(); }
+  }
+  if (a.ph === 'base') {                                    // where to let go
+    const yb = g.cy + R * 0.95; x.fillStyle = 'rgba(255,255,255,0.15)'; x.fillRect(g.cx - R * 0.6, yb, R * 1.2, R * 0.06);
+    x.fillStyle = '#3fd0a0'; x.fillRect(g.cx - R * 0.6 + R * 1.2 * ART_BASE[0] / 0.8, yb, R * 1.2 * (ART_BASE[1] - ART_BASE[0]) / 0.8, R * 0.06);
+    x.fillStyle = '#fff'; x.fillRect(g.cx - R * 0.6 + R * 1.2 * a.fill / 0.8 - 2, yb - R * 0.03, 4, R * 0.12);
+  }
+  if (a.ph === 'pull') {                                    // a glowing arrow to swipe along
+    const gl = 0.55 + 0.4 * Math.sin(t * 6); x.strokeStyle = `rgba(120,240,200,${gl})`; x.lineWidth = R * 0.05;
+    x.beginPath(); x.moveTo(g.cx, g.cy - R * 0.62); x.lineTo(g.cx, g.cy + R * 0.62); x.stroke();
+    x.fillStyle = `rgba(120,240,200,${gl})`; x.beginPath(); x.moveTo(g.cx, g.cy + R * 0.78); x.lineTo(g.cx - R * 0.1, g.cy + R * 0.6); x.lineTo(g.cx + R * 0.1, g.cy + R * 0.6); x.fill();
+  }
+  x.restore();
+}
+// a short looping demo of each art's three steps
+function artDemo(cv, k) {
+  if (!cv || !cv.getContext) return; const x = cv.getContext('2d'); if (!x) return;
+  const g = { w: 220, h: 220, R: 92, cx: 110, cy: 110 }, T = 7, t0 = performance.now();
+  const loop = now => {
+    if (!cv.isConnected) return; const t = ((now - t0) / 1000) % T;
+    x.clearRect(0, 0, 220, 220); x.fillStyle = '#fbf8f2'; x.beginPath(); x.arc(110, 110, 104, 0, 7); x.fill();
+    x.save(); x.beginPath(); x.arc(110, 110, 92, 0, 7); x.clip();
+    const b = clamp(t / 2, 0, 1), cg = x.createRadialGradient(110, 110, 20, 110, 110, 92);
+    cg.addColorStop(0, `rgb(${110 + b * 40},${62 + b * 30},${34 + b * 22})`); cg.addColorStop(1, '#c49a6c'); x.fillStyle = cg; x.fillRect(0, 0, 220, 220);
+    let fx = 110, fy = 110, label = '1. Hold for the base', down = true;
+    const d = clamp((t - 2) / 2.5, 0, 1);
+    if (t >= 2 && t < 4.5) {
+      label = k === 'heart' ? '2. Hold until the ring fills' : k === 'tulip' ? '2. Press each dot' : '2. Swipe side to side';
+      if (k === 'heart') artPaint(x, g, { kind: 'heart', cx: 0, cy: 0, size: 0.18 + d * 0.38, pull: false }, 1);
+      if (k === 'tulip') { const n = Math.min(3, Math.floor(d * 3.3)); if (n) artPaint(x, g, { kind: 'tulip', cx: 0, cy: 0, size: 0.55, layers: n, pull: false }, 1); fy = 110 + 92 * (0.38 - Math.min(2, Math.floor(d * 3)) * 0.38); down = (d * 3) % 1 < 0.6; }
+      if (k === 'rosetta') { const n = Math.floor(d * 11); if (n > 1) artPaint(x, g, { kind: 'rosetta', cx: 0, cy: 0, size: 0.42, leaves: n, pull: false }, 1); fx = 110 + Math.sin(t * 12) * 20; fy = 110 + 92 * (0.5 - d); }
+    } else if (t >= 4.5 && t < 5.5) {
+      label = '3. Swipe down the arrow'; const p = t - 4.5;
+      const sp = k === 'heart' ? { kind: 'heart', size: 0.56 } : k === 'tulip' ? { kind: 'tulip', size: 0.55, layers: 3 } : { kind: 'rosetta', size: 0.42, leaves: 11 };
+      artPaint(x, g, Object.assign({ cx: 0, cy: 0, pull: false }, sp), 1); fy = 110 - 57 + p * 114;
+    } else if (t >= 5.5) {
+      label = 'Done'; down = false;
+      const sp = k === 'heart' ? { kind: 'heart', size: 0.56 } : k === 'tulip' ? { kind: 'tulip', size: 0.55, layers: 3 } : { kind: 'rosetta', size: 0.42, leaves: 11 };
+      artPaint(x, g, Object.assign({ cx: 0, cy: 0, pull: true }, sp), clamp((t - 5.5) / 0.4, 0, 1));
+    }
+    x.restore();
+    if (down && t < 5.5) { x.fillStyle = 'rgba(42,163,146,0.95)'; x.beginPath(); x.arc(fx, fy, 9, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); }
+    x.fillStyle = 'rgba(0,0,0,0.55)'; x.fillRect(0, 196, 220, 24); x.fillStyle = '#fff'; x.font = 'bold 13px sans-serif'; x.textAlign = 'center'; x.fillText(label, 110, 213);
+    requestAnimationFrame(loop);
+  };
+  if (!window.__bcNoRaf) requestAnimationFrame(loop);
 }
 // a clean standard latte art, bent by the mistakes in the spec
 function artPaint(x, g, sp, p) {
@@ -2082,68 +2159,36 @@ function artTemplate(k) {
   }
   return m;
 }
-function artGesture(a) {
-  const L = a.log, z = { heart: 0, tulip: 0, rosetta: 0, pull: 0, ang: 0, off: 0, dwell: 0, blobs: 0, wig: 0 }; if (L.length < 5) return z;
-  // the pull-through: the longest quick, straight run in the later part of the pour
-  let best = null, cur = null;
-  for (let k = 0; k < L.length; k++) { const e = L[k], prev = L[k - 1], cont = prev && e.t - prev.t < 0.08 && (e.vx * prev.vx + e.vy * prev.vy) > 0.5 * e.s * prev.s;
-    if (e.s > 0.9) { if (!cur || !cont) cur = { a: k, b: k }; else cur.b = k; if (!best || cur.b - cur.a > best.b - best.a) best = { a: cur.a, b: cur.b }; } else cur = null; }
-  let pull = 0, pullStart = L.length, ang = 0, A = null, B = null;
-  if (best && best.a > L.length * 0.3 && best.b > best.a) {
-    A = L[best.a]; B = L[best.b]; let path = 0; for (let k = best.a + 1; k <= best.b; k++) path += Math.hypot(L[k].x - L[k - 1].x, L[k].y - L[k - 1].y);
-    const len = Math.hypot(B.x - A.x, B.y - A.y), straight = path ? len / path : 0;
-    pull = clamp((len - 0.18) / 0.3, 0, 1) * clamp((straight - 0.45) / 0.3, 0, 1); pullStart = best.a;
-    ang = Math.atan2(B.x - A.x, Math.abs(B.y - A.y));
-  }
-  const pre = L.slice(0, pullStart), E = a.el || { blobs: [], ribs: [] };
-  let dwell = 0, wig = 0, sx = 0, ys = [];
-  for (let k = 0; k < pre.length; k++) { const e = pre[k], prev = pre[k - 1], dt = prev ? Math.min(0.05, e.t - prev.t) : 0;
-    if (e.s < 0.6) dwell += dt;
-    if (Math.abs(e.vx) > 0.35) { const sg = Math.sign(e.vx); if (sx && sg !== sx) { wig++; ys.push(e.y); } sx = sg; } }
-  const blobs = E.blobs.filter(b => b.r > 0.1).length, yTravel = ys.length > 2 ? Math.abs(ys[ys.length - 1] - ys[0]) : 0;
-  // how far the pull line passes from the middle of the white
-  let off = 0; const main = E.blobs.reduce((m, b) => !m || b.r > m.r ? b : m, null);
-  if (A && main) { const dx = B.x - A.x, dy = B.y - A.y, l = Math.hypot(dx, dy) || 1; off = Math.abs((main.x - A.x) * dy - (main.y - A.y) * dx) / l; }
-  return { pull, ang, off, dwell, blobs, wig,
-    heart: 0.4 * pull + 0.45 * clamp(dwell / 0.9, 0, 1) * (blobs <= 2 ? 1 : 0.5) + 0.15 * (wig < 4 ? 1 : 0.3),
-    tulip: 0.4 * pull + 0.45 * clamp((blobs - 1) / 2, 0, 1) + 0.15 * (wig < 4 ? 1 : 0.3),
-    rosetta: 0.4 * pull + 0.45 * clamp((wig - 2) / 5, 0, 1) + 0.15 * clamp(yTravel / 0.3, 0, 1) };
-}
-// Judge the pour as a whole and turn it into a clean standard art, with the mistakes made obvious.
+// Judge the three steps and turn them into a clean standard art; only clearly wrong moves show.
 function artScore(a) {
-  const E = a.el || { blobs: [], ribs: [], pull: [], closeT: 0, highT: 0 }, gs = artGesture(a);
-  const orient = a.orientSkip ? 0.7 : a.sensor && a.oT > 0.5 ? clamp(1 - (a.oErr / a.oT) / 15, 0, 1) : 1;
-  if (E.closeT < 0.5 || !E.blobs.length && E.ribs.length < 2) {
-    return { pattern: a.target, score: 0.1, art: false, gesture: gs, orient, spec: { kind: 'sunk', cx: 0, cy: 0, size: 0.4 },
-      why: E.highT > 0.8 ? 'You poured from too high the whole time, so the milk sank. Bring the pitcher close once the cup is half full.' : 'Almost no milk landed on top. Pour close and steady once the cup is half full.' };
+  const k = a.target, flaws = [], easy = mode() === 'easy' || G.tutorial;
+  const sunk = why => ({ pattern: k, score: 0.1, art: false, spec: { kind: 'sunk', cx: 0, cy: 0, size: 0.4 }, why });
+  if (k === 'heart' && a.hold < 0.25) return sunk('You never held the close pour, so no white showed. Press and hold in the middle after the base.');
+  if (k === 'tulip' && !a.hits) return sunk('No dots pressed, so no white showed. Press each dot as it glows.');
+  if (k === 'rosetta' && a.leaves < 2) return sunk('No side-to-side swipes, so no leaves formed. Hold and swipe left and right.');
+  let size = 0.45, layers = 0, leaves = 0, rot = 0, lop = 0, cx = 0;
+  const br = a.baseRel == null ? 0.5 : a.baseRel;
+  if (br < ART_BASE[0] - 0.06) flaws.push([0.88, 'The base was thin, so the art came out small. Let go in the green zone.']);
+  if (br > ART_BASE[1] + 0.06) flaws.push([0.88, 'The base was too full, so the art had little room. Let go a bit sooner.']);
+  const bs = br < ART_BASE[0] - 0.06 || br > ART_BASE[1] + 0.06 ? 0.85 : 1;
+  if (k === 'heart') { size = clamp(0.18 + a.hold * 0.2, 0.3, 0.62) * bs; if (a.hold < 0.8) flaws.push([0.8, 'Small heart: hold until the ring turns green.']); if (a.hold > 3) flaws.push([0.85, 'It spread to the rim: let go when the ring turns green.']); }
+  if (k === 'tulip') { layers = a.hits; size = 0.55 * bs; if (layers < 3) flaws.push([layers === 2 ? 0.8 : 0.6, `Only ${layers} layer${layers > 1 ? 's' : ''}: press all three dots as they glow.`]); }
+  if (k === 'rosetta') { leaves = Math.min(12, a.leaves); size = 0.42 * bs; if (leaves < 6) flaws.push([0.55 + 0.05 * leaves, `Only ${leaves} leaves: keep swiping side to side while the guide moves up.`]); }
+  const P = a.pullRes, pull = !!(P && P.ok);
+  if (!pull) flaws.push([0.55, k === 'rosetta' ? 'No pull-through, so the leaves never joined. Swipe down along the arrow at the end.' : 'No pull-through, so it stayed a round blob. Swipe down along the arrow at the end.']);
+  else {
+    const deg = Math.abs(P.ang) * 180 / Math.PI;
+    if (deg > 22) { rot = P.ang * 0.6; lop = clamp((deg - 22) / 40, 0.1, 0.35); flaws.push([0.85, `Your swipe went off at an angle, so the ${LATTE_ART[k].name.toLowerCase()} came out lopsided. Follow the arrow straight down.`]); }
+    else if (Math.abs(P.off) > 0.28) { lop = clamp((Math.abs(P.off) - 0.28) / 0.4 + 0.1, 0.1, 0.3); flaws.push([0.88, 'Your swipe missed the middle, so one side is bigger. Swipe right down the arrow.']); }
+    if (P.len < 0.5) flaws.push([0.92, 'Short pull: swipe the whole length of the arrow.']);
   }
-  const ok = ART_PATS.filter(k => artPatOk(k) || k === a.target);
-  let best = ok.includes(a.target) ? a.target : ok[0]; if (gs[best] < 0.5) for (const k of ok) if (gs[k] > gs[best] + 0.12) best = k;
-  const blobs = E.blobs, W = blobs.reduce((s, b) => s + b.r, 0) || 1;
-  let cx = blobs.length ? blobs.reduce((s, b) => s + b.x * b.r, 0) / W : E.ribs.reduce((s, r) => s + r.x, 0) / Math.max(1, E.ribs.length);
-  let cy = blobs.length ? blobs.reduce((s, b) => s + b.y * b.r, 0) / W : E.ribs.reduce((s, r) => s + r.y, 0) / Math.max(1, E.ribs.length);
-  const mainR = blobs.reduce((m, b) => Math.max(m, b.r), 0);
-  const flaws = [];                                   // [score factor, reason]
-  const hasPull = gs.pull >= 0.3, degs = Math.abs(gs.ang) * 180 / Math.PI;
-  if (!hasPull) flaws.push([0.55, best === 'rosetta' ? 'No pull-through, so the leaves never joined. Finish with a quick swipe through the middle.' : 'No pull-through, so it stayed a round blob. Finish with a quick swipe through the middle.']);
-  else if (gs.pull < 0.7) flaws.push([0.85 + 0.15 * gs.pull, 'The pull-through was short or wobbly. Swipe one quick straight line through the whole shape.']);
-  let rot = 0, lop = 0;
-  if (hasPull && degs > 14) { rot = gs.ang * 0.7; lop = clamp((degs - 14) / 40, 0, 0.35); flaws.push([1 - 0.5 * lop - 0.05, `Your pull went off at an angle, so the ${LATTE_ART[best].name.toLowerCase()} came out lopsided. Swipe straight down the middle.`]); }
-  if (hasPull && gs.off > 0.1) { lop = Math.max(lop, clamp((gs.off - 0.1) / 0.3, 0, 0.35)); flaws.push([1 - 0.6 * clamp((gs.off - 0.1) / 0.3, 0, 0.5), 'The pull missed the middle of the white, so one side is bigger.']); }
-  if (Math.hypot(cx, cy) > 0.3) flaws.push([0.85, 'The art landed off-centre. Pour into the middle of the cup.']);
-  if (orient < 0.6) { cx += 0.14; flaws.push([0.75 + 0.25 * orient, 'The cup was not tipped toward the pitcher, so the art slid to one side.']); }
-  let size = 0.45, layers = 0, leaves = 0;
-  if (best === 'heart') { size = clamp(mainR * 1.5, 0.3, 0.62); if (mainR < 0.18) flaws.push([0.8, 'Small heart: keep the close pour still a little longer before you pull.']); if (mainR > 0.5) flaws.push([0.85, 'It spread to the rim: pull through a bit sooner.']); }
-  if (best === 'tulip') { layers = clamp(blobs.filter(b => b.r > 0.08).length, 1, 4); size = 0.55; if (layers < 3) flaws.push([layers === 2 ? 0.8 : 0.6, `Only ${layers} layer${layers > 1 ? 's' : ''}: lift, then push in a new blob, three times, before the pull.`]); }
-  if (best === 'rosetta') { leaves = clamp(E.ribs.length, 2, 14); size = 0.42; if (leaves < 8) flaws.push([0.5 + 0.05 * leaves, `Only ${leaves} leaves: wiggle more as you move back, then pull.`]); }
-  if (a.target !== best && a.need) flaws.push([1, '']);
+  let bonus = (a.knocks > 0 ? 0.02 : 0) + tier('pitcher') * 0.02;
+  if (a.sensor && a.tiltT > 1) { const fr = a.tiltGood / a.tiltT; bonus += 0.04 * fr; if (!easy && fr < 0.25) { cx = 0.08; flaws.push([0.94, 'Tip the cup a little toward your pouring hand for a cleaner shape.']); } }
   let score = 1; for (const f of flaws) score *= f[0];
-  score = clamp(score + (a.knocks > 0 ? 0.02 : 0) + tier('pitcher') * 0.02, 0.1, 1);
-  const worst = flaws.filter(f => f[1]).sort((p, q) => p[0] - q[0])[0];
-  const miss = a.need && best !== a.need ? `That came out as a ${LATTE_ART[best].name.toLowerCase()}, but ${a.o ? a.o.name : 'the guest'} asked for a ${LATTE_ART[a.need].name.toLowerCase()}. ` : '';
-  const why = miss + (worst ? worst[1] : score >= 0.9 ? 'Beautiful pour.' : 'Nice pour.');
-  return { pattern: best, score, art: true, poured: true, gesture: gs, orient, why,
-    spec: { kind: best, cx: clamp(cx, -0.35, 0.35), cy: clamp(cy, -0.35, 0.35), size, rot, lop, layers, leaves, pull: hasPull } };
+  score = clamp(score + bonus, 0.1, 1);
+  const worst = flaws.slice().sort((p, q) => p[0] - q[0])[0];
+  return { pattern: k, score, art: true, poured: true, why: worst ? worst[1] : score >= 0.9 ? 'Beautiful pour.' : 'Nice pour.',
+    spec: { kind: k, cx, cy: 0, size, rot, lop, layers, leaves, pull } };
 }
 function artClose(res, skipped) {
   const a = art; if (!a) return;
@@ -2249,7 +2294,8 @@ function artCamRead(a, dt) {
   const g = artGeo(); a.px = g.cx + nu * g.R; a.py = g.cy + nv * g.R;
   if (!a.pour) { a.pour = true; if (!a.h) a.h = SFX.loop('pour'); }
   if (a.h) a.h.set(a.high ? 0.6 : 1);
-  if (tip) tip.textContent = a.high ? 'High pour: bring the pitcher closer to draw' : 'Close pour: the white art is landing';
+  if (a.ph === 'base') a.high = false;
+  if (tip) tip.textContent = a.ph === 'base' ? 'Pouring the base. Lift your hand away to stop.' : a.high ? 'Bring your hand closer to pour the art' : 'Close pour: the white is landing';
 }
 function openArtPractice() {
   openArt(null, null, null, true);
@@ -2344,6 +2390,6 @@ function artCalCam(st) {
 }
 { const b = $('artCalMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtCalibration(null); }; }
 { const b = $('artPracMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtPractice(); }; }
-Object.assign(window.__bc, { artPaint, artPaintLive, artLearn, artTrack, artOrientTick, artHold, openArt, openArtPractice, artCamDetect, artCamRead, artCam, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artKnock, artSensor, openArtCalibration });
+Object.assign(window.__bc, { artPaint, artLive, artPull, artPhase, artLearn, artTrack, artOrientTick, artHold, openArt, openArtPractice, artCamDetect, artCamRead, artCam, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 }
