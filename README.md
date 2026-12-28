@@ -7,4 +7,4 @@ A mobile-first café game. Guests line up at the counter, and you make every dri
 - All sound is synthesized live with the Web Audio API: grinder, tamp, pump and shot, steam wand stretching and texturing, milk pours, pumps, ice, whipped cream, service bell, door chime, café chatter and lo-fi jazz.
 - Progress saves on the device (localStorage).
 
-Plain HTML, CSS and JavaScript. Open `index.html` or serve the folder with any static host.
+Plain HTML, CSS and JavaScript. The game lives in `games/barista-city/` and is served at https://apps.dijaedadula.com/games/barista-city/ (GitHub Pages with the custom domain in `CNAME`). The root `index.html` is the apps home and sends old Barista City links to the game.

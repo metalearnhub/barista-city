@@ -2292,7 +2292,7 @@ Object.defineProperty(window.__bc, 'art', { get: () => art });
 // ---------------- About: Beta 1.0, features, changelog, install, CSAT survey, update emails ----------------
 const BC_VERSION = 'Beta 1.0';
 const BC_API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc';
-const BC_GET = 'https://metalearnhub.github.io/barista-city/get/';
+const BC_HOME = new URL('./', location.href.split('#')[0].split('?')[0]).href, BC_GET = BC_HOME + 'get/';   // works on github.io and on apps.dijaedadula.com/games/barista-city/
 const BC_FEATURES = [
   ['Your own bar, seen from behind the counter', 'Grind, dose, level, tamp, pull shots, steam milk and build every drink by dragging the real tools.'],
   [`${DRINKS.length} real café drinks`, 'Espresso, cortado, flat white, cappuccino, latte, mocha, Spanish latte, affogato and more, each with its true recipe.'],
@@ -2327,7 +2327,7 @@ function openAbout(tab) {
     <h3>Install on Android</h3><ol class="bcList">
       <li>Open this game in <b>Chrome</b>.</li><li>Tap the <b>⋮</b> menu at the top right.</li>
       <li>Tap <b>Add to Home screen</b>, then <b>Install</b>.</li><li>Open <b>Barista City</b> from your home screen. It plays full screen and works offline.</li></ol>
-    <p class="note">Share it with a friend: <a href="${BC_GET}" target="_blank" rel="noopener">${BC_GET.replace('https://', '')}</a></p>
+    <p class="note">Share it with a friend: <a href="${BC_GET}" target="_blank" rel="noopener">${BC_GET.replace(/^https?:\/\//, '')}</a></p>
     <h3>Changelog</h3>${BC_CHANGES.map(([v, d, l]) => `<div class="bcLog"><b>${v}</b> <span class="note">${d}</span><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('')}
     <h3>Privacy</h3><p class="note">The game itself saves your progress only on your device. What you send in the survey or the update form goes to the developer. <a href="${BC_GET}#privacy" target="_blank" rel="noopener">Read the privacy note</a>. Questions or deletion requests: hello@dijaedadula.com</p>
     <p class="note bcVer">Version ${BC_VERSION}</p>`;
@@ -2468,7 +2468,7 @@ function bragCard(b, story) {
   const fy = H - (story ? 150 : 70);
   x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(0, fy - (story ? 70 : 52), W, story ? 220 : 122);
   x.fillStyle = '#fff6e6'; x.font = F(800, story ? 52 : 40); x.fillText('Can you beat me?', 70, fy);
-  x.fillStyle = '#f2c28a'; x.font = B(800, story ? 30 : 26); x.fillText('Play free · metalearnhub.github.io/barista-city', 70, fy + (story ? 52 : 40));
+  x.fillStyle = '#f2c28a'; x.font = B(800, story ? 30 : 26); x.fillText('Play free · ' + BC_HOME.replace(/^https?:\/\//, '').replace(/\/$/, ''), 70, fy + (story ? 52 : 40));
   return c;
 }
 function bragVs(ch, b) {

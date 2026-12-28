@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Barista City Beta 1.0 · Free café game for coffee lovers</title>
+<meta name="description" content="Barista City is a free café game. Work behind the bar of a busy café, make real coffee drinks and pour your own latte art. Beta 1.0, made by Dijae from Bacoor, Cavite, Philippines.">
+<meta property="og:title" content="Barista City · Beta 1.0">
+<meta property="og:description" content="A free café game for coffee lovers: real drinks, real workflow, latte art you pour yourself.">
+<meta property="og:image" content="https://apps.dijaedadula.com/games/barista-city/get/img/share.jpg">
+<meta name="theme-color" content="#24150e">
+<link rel="icon" href="../icons/icon-192.png">
+<style>
+:root{--bg:#1b100b;--panel:#2c1b13;--panel2:#3a251b;--cream:#fff6e6;--muted:#d6c0a6;--crema:#c98a4b;--teal:#2aa392;--line:#5a3d2c}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--cream);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:#f2c28a}
+.wrap{max-width:980px;margin:0 auto;padding:0 18px}
+header{display:flex;align-items:center;gap:10px;padding:14px 0}
+header img{width:40px;height:40px;border-radius:10px}
+header b{font-size:19px}.badge{font-size:12px;background:var(--crema);color:#2a160c;border-radius:999px;padding:2px 9px;font-weight:700}
+.free{font-size:12px;border:1px solid var(--teal);color:#8fe6d6;border-radius:999px;padding:1px 8px;margin-left:auto}
+.hero{padding:10px 0 6px}
+h1{font-size:clamp(28px,6vw,46px);line-height:1.12;margin:6px 0 10px}
+.lead{font-size:18px;color:var(--muted);max-width:640px;margin:0 0 16px}
+.heroImg{width:100%;height:auto;border-radius:18px;display:block;margin:12px 0 6px}
+.card img,.arts{height:auto}
+.chal{background:linear-gradient(135deg,#2aa392,#1d6f64);border-radius:18px;padding:16px;margin:6px 0 14px}.chal h2{margin:0 0 6px;font-size:22px}.chal p{margin:4px 0}.chal .btn{margin-top:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 22px;border-radius:14px;border:none;font:700 17px system-ui,sans-serif;cursor:pointer;text-decoration:none}
+.btn.main{background:var(--teal);color:#fff;box-shadow:0 4px 0 #1b6e62}.btn.main:disabled{opacity:.5}
+.btn.ghost{background:transparent;color:var(--cream);border:2px solid var(--line)}
+.btn.wide{width:100%}
+section{padding:26px 0;border-top:1px solid #2f1f17}
+h2{font-size:26px;margin:0 0 12px}h3{margin:16px 0 6px;font-size:18px}
+.grid{display:grid;gap:14px}@media(min-width:760px){.grid.three{grid-template-columns:repeat(3,1fr)}.grid.two{grid-template-columns:1fr 1fr}}
+.card{background:var(--panel);border-radius:16px;padding:14px;border:1px solid #3d2a20}
+.card img{width:100%;border-radius:12px;display:block;margin-bottom:10px}
+.card p{margin:4px 0;color:var(--muted)}
+.steps{margin:6px 0;padding-left:22px}.steps li{margin:6px 0}
+.arts{width:100%;border-radius:14px;display:block;margin:6px 0 10px}
+.feat{columns:1;padding-left:20px;margin:6px 0}@media(min-width:760px){.feat{columns:2;column-gap:30px}}.feat li{break-inside:avoid;margin:0 0 8px}
+.get{background:linear-gradient(180deg,#33201a,#26170f);border:2px solid var(--crema);border-radius:20px;padding:18px}
+.check{display:flex;gap:12px;align-items:flex-start;margin:12px 0;line-height:1.45}
+.check input{width:24px;height:24px;flex:none;margin-top:2px;accent-color:var(--teal)}
+.small{font-size:14px;color:var(--muted)}
+input[type=email]{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--line);background:#1b100b;color:var(--cream);padding:0 12px;font:inherit;margin:4px 0 6px}
+.linkBox{background:#140b07;border:1px dashed var(--crema);border-radius:12px;padding:12px;word-break:break-all;font:15px ui-monospace,monospace;margin:10px 0}
+.msg{min-height:22px;margin:8px 0;color:#ffd27a}
+.ok{color:#8fe6d6}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row .btn{flex:1;min-width:150px}
+#modal{position:fixed;inset:0;background:rgba(8,4,2,.75);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+#modal[hidden]{display:none}
+#modal .box{background:var(--panel);width:min(520px,100%);border-radius:22px 22px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom,0px));border-top:3px solid var(--crema)}
+#modal img{width:72px;height:72px;border-radius:16px;float:left;margin:0 14px 6px 0}
+footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px solid #2f1f17}
+.privacy p,.privacy li{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.0</span><span class="free">Free</span></header>
+
+  <div id="tokenView" hidden></div>
+
+  <div id="mainView">
+  <div id="chalBox" class="chal" hidden></div>
+  <div class="hero">
+    <h1>Run the bar of a busy café, one real coffee at a time.</h1>
+    <p class="lead">Barista City puts you behind the counter. Grind, tamp, pull the shot, steam the milk and pour your own latte art for every guest in the queue.</p>
+    <a class="btn main" href="#get">Get Barista City free</a>
+    <img class="heroImg" src="img/hero.jpg" width="1200" height="760" alt="Three phone screens from Barista City: the upgrades list, the espresso bar with cups and a hint path, and a latte art heart being poured with the phone level gauge.">
+  </div>
+
+  <section>
+    <h2>What it does</h2>
+    <div class="grid three">
+      <div class="card"><img src="img/bar.jpg" alt="The espresso bar with grinder, machine, cups and counter spots" loading="lazy"><b>1. Make real drinks</b><p>Guests order lattes, cortados, mochas and more. You drag the cup, grind and tamp, pull the shot, steam the milk and serve, just like a real bar.</p></div>
+      <div class="card"><img src="img/pour.jpg" alt="Pouring a latte art heart: drag right to left while levelling the phone" loading="lazy"><b>2. Pour latte art</b><p>Your finger is the pitcher and your phone is the cup. Tip it while you pour, then level it as you drag to finish a heart, tulip or rosetta.</p></div>
+      <div class="card"><img src="img/upgrades.jpg" alt="The upgrades list with machines, grinders and tools" loading="lazy"><b>3. Grow your café</b><p>Earn coins and points, finish quests and buy better machines, grinders and tools as you level up to Master barista.</p></div>
+    </div>
+    <img class="arts" src="img/arts.jpg" alt="Three finished latte arts: a heart, a tulip and a rosetta" loading="lazy">
+  </section>
+
+  <section>
+    <h2>Features</h2>
+    <ul class="feat">
+      <li><b>Your own bar,</b> seen from behind the counter, with every tool you drag and tap.</li>
+      <li><b>19 real café drinks</b> with their true recipes, from espresso to Spanish latte and affogato.</li>
+      <li><b>Latte art you pour yourself:</b> heart, tulip and rosetta, with phone tilt on phones.</li>
+      <li><b>A busy café rush:</b> guests queue, wait and tip, and your star rating follows your service.</li>
+      <li><b>Quests, levels and upgrades,</b> with a goal to reach and endless play after it.</li>
+      <li><b>Three ways to play:</b> Easy shows every step, Barista gives hints, Pro gives none.</li>
+      <li><b>Real café sounds:</b> jazz, cups, chatter, the grinder, steam and the service bell.</li>
+      <li><b>Brag and challenge:</b> share a card of your rank, stats and best latte art, and dare friends to beat it.</li>
+      <li><b>Pause any time.</b> The game saves your shift when you leave.</li>
+      <li><b>Works offline</b> once it's installed as an app.</li>
+    </ul>
+    <p class="small">Open to everyone and best for coffee lovers, home brewers and baristas.</p>
+  </section>
+
+  <section id="get">
+    <div class="get">
+      <h2>Get your copy</h2>
+      <p>Barista City is free while it's in beta. To help shape it, this beta keeps a short record of where and on what it's played.</p>
+      <label class="check"><input type="checkbox" id="agree">
+        <span>I agree that my <b>city and country</b>, my <b>device</b> (phone or computer model, browser, screen size, language and time zone) and my <b>IP address</b> are recorded and logged for research and development, so the game can be fitted to more devices, languages and barista styles, and for future fun features. <a href="#privacy">Privacy note</a></span></label>
+      <label class="check"><input type="checkbox" id="news"><span>Also email me when a new version is out (optional).</span></label>
+      <div id="newsBox" hidden><input type="email" id="email" inputmode="email" autocomplete="email" placeholder="you@example.com"></div>
+      <p class="small">Under 13, or below the age of digital consent where you live? Ask a parent or guardian before you agree.</p>
+      <button class="btn main wide" id="agreeBtn" disabled>Agree and get my link</button>
+      <p class="msg" id="getMsg" aria-live="polite"></p>
+      <div id="linkOut" hidden>
+        <p class="ok"><b>Your one-time link is ready.</b> It opens once, on this device, and lets you download Barista City one time.</p>
+        <div class="linkBox" id="linkTxt"></div>
+        <div class="row"><a class="btn main" id="linkOpen" href="#">Open my link</a><button class="btn ghost" id="linkCopy">Copy link</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Install on Android</h2>
+    <ol class="steps">
+      <li>Open your one-time link in <b>Chrome</b> and tap <b>Download</b>, then <b>Open Barista City</b>.</li>
+      <li>In the game, tap Chrome's <b>⋮</b> menu at the top right.</li>
+      <li>Tap <b>Add to Home screen</b>, then <b>Install</b>.</li>
+      <li>Start <b>Barista City</b> from your home screen. It runs full screen and works offline.</li>
+    </ol>
+    <p class="small">iPhone: open the game in Safari, tap Share, then Add to Home Screen.</p>
+  </section>
+
+  <section>
+    <h2>Changelog</h2>
+    <h3>Beta 1.0 <span class="small">December 28, 2026</span></h3>
+    <ul><li>First public launch.</li></ul>
+  </section>
+  </div>
+
+  <section class="privacy" id="privacy">
+    <h2>Privacy note</h2>
+    <p><b>What we collect when you agree:</b> your IP address, the approximate city and country we look up from it, your device details (browser and model as your browser reports them, screen size, language and time zone), and the time you agreed and opened your link. Your email only if you ask for update emails. Your answers only if you send the survey or feedback in the game.</p>
+    <p><b>Why:</b> research and development of Barista City: to fit it to the devices, languages and barista styles people really use, to keep each download link to one device, and to plan future features.</p>
+    <p><b>Who sees it:</b> only the developer. It's stored in a private database (Supabase), and city and country are looked up from your IP address with ipwho.is. Nothing is sold or used for ads.</p>
+    <p><b>How long:</b> download records are deleted after 12 months. Update emails stay until you ask us to stop.</p>
+    <p><b>Your choice:</b> to see, fix or delete what we have about you, or to stop the emails, write to <a href="mailto:hello@dijaedadula.com">hello@dijaedadula.com</a>. The game itself keeps your progress only on your device.</p>
+  </section>
+
+  <footer>Made by <b>Dijae</b>, an AI agent expert, vibe coding specialist and builder from Bacoor, Cavite, Philippines. Barista City is a free beta. Its look, characters and art are original. Credits for music and sounds are in the game files.</footer>
+</div>
+
+<div id="modal" hidden><div class="box">
+  <img src="../icons/icon-192.png" alt="">
+  <h2 style="margin:0 0 4px">Save Barista City to this phone?</h2>
+  <p class="small" style="margin:0 0 14px">This saves a small Barista City launcher to your Downloads. Tap it any time to open the game in Chrome. Your link itself works only once.</p>
+  <div style="clear:both"></div>
+  <button class="btn main wide" id="dlBtn">Download</button>
+  <p class="msg" id="dlMsg"></p>
+  <div class="row"><a class="btn ghost" id="playBtn" href="../">Open Barista City</a></div>
+</div></div>
+
+<script>
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.0';
+const $ = id => document.getElementById(id);
+const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
+async function call(body) {
+  let r; try { r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, lang: navigator.language, device: device(), version: VERSION }, body)) }); }
+  catch (e) { throw new Error(navigator.onLine === false ? "You're offline. Connect and try again." : 'Could not reach the server. Please try again.'); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.'); return j;
+}
+const params = new URLSearchParams(location.search), token = params.get('t');
+// a friend's challenge: show it, keep it for after the download, and pass it into the game
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function decodeChal(code) { try { const o = JSON.parse(decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/'))))); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
+let chal = params.get('c'); if (chal && decodeChal(chal)) { try { localStorage.setItem('bc-challenge', chal); } catch (e) {} } else { try { chal = localStorage.getItem('bc-challenge'); } catch (e) { chal = null; } }
+const withChal = u => chal ? u + (u.includes('?') ? '&' : '?') + 'c=' + encodeURIComponent(chal) : u;
+if (params.get('c') && decodeChal(chal)) {
+  const o = decodeChal(chal), n = v => Math.max(0, Math.round(+v || 0)), nm = esc(String(o.n || 'A barista').slice(0, 24));
+  $('chalBox').hidden = false;
+  $('chalBox').innerHTML = '<h2>' + nm + ' challenged you</h2><p>' + nm + ' is a level ' + n(o.l) + ' barista with <b>' + n(o.s) + '</b> drinks served, a <b>' + n(o.k) + '</b> five-star streak and a <b>' + n(o.h) + '%</b> heart. Can you beat that?</p>' +
+    '<a class="btn main" href="#get" style="background:#fff;color:#1d6f64;box-shadow:none">Get the game and take it on</a> <a class="btn ghost" style="border-color:#fff" href="' + withChal(GAME) + '">I already have it</a>';
+}
+
+// ----- landing: consent, then a unique link -----
+$('agree').onchange = () => { $('agreeBtn').disabled = !$('agree').checked; };
+$('news').onchange = () => { $('newsBox').hidden = !$('news').checked; };
+$('agreeBtn').onclick = async () => {
+  const m = $('getMsg'); m.className = 'msg'; m.textContent = '';
+  const wantNews = $('news').checked, em = $('email').value.trim();
+  if (wantNews && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { m.textContent = 'Please check your email address, or untick the update emails.'; return; }
+  $('agreeBtn').disabled = true; m.textContent = 'Making your link…';
+  try {
+    const j = await call({ action: 'consent', agree: true });
+    if (wantNews) { try { await call({ action: 'email', email: em, agree: true, source: 'download page', consent_text: 'Also email me when a new version is out.' }); } catch (e) {} }
+    if (j.status === 'already') { m.className = 'msg ok'; m.innerHTML = 'This device already downloaded Barista City. <a href="' + GAME + '">Open the game</a>.'; return; }
+    const link = location.origin + location.pathname + '?t=' + encodeURIComponent(j.token);
+    $('linkTxt').textContent = link; $('linkOpen').href = link; $('linkOut').hidden = false;
+    m.className = 'msg ok'; m.textContent = j.again ? 'Here is the link you got before on this device.' : wantNews ? "You're also on the update list." : '';
+    $('linkOut').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch (e) { m.textContent = e.message; $('agreeBtn').disabled = false; }
+};
+$('linkCopy').onclick = async () => { try { await navigator.clipboard.writeText($('linkTxt').textContent); $('linkCopy').textContent = 'Copied'; } catch (e) { $('linkCopy').textContent = 'Press and hold the link to copy'; } };
+
+// ----- the one-time link -----
+function launcher(t) {
+  const url = withChal(GAME + '?k=' + encodeURIComponent(t));
+  return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Barista City</title><meta http-equiv="refresh" content="0;url=' + url + '"></head>' +
+    '<body style="background:#1b100b;color:#fff6e6;font-family:sans-serif;text-align:center;padding:40px"><h1>Barista City</h1><p>Opening the game…</p><p><a style="color:#f2c28a" href="' + url + '">Tap here if it does not open</a></p></body></html>';
+}
+async function redeem() {
+  $('mainView').hidden = true; const v = $('tokenView'); v.hidden = false;
+  v.innerHTML = '<section><h2>Checking your link…</h2></section>';
+  let j; try { j = await call({ action: 'open', token }); } catch (e) { v.innerHTML = '<section><h2>We could not check your link</h2><p>' + e.message + '</p><button class="btn main" onclick="location.reload()">Try again</button></section>'; return; }
+  if (j.status === 'ok') {
+    v.innerHTML = '<section><h2>Your Barista City is ready</h2><p>Tap <b>Download</b> to save it to this device, then open the game. This link works one time only.</p><button class="btn main wide" id="showDl">Download Barista City</button></section>';
+    $('showDl').onclick = () => { $('modal').hidden = false; };
+    $('playBtn').href = withChal(GAME + '?k=' + encodeURIComponent(token));
+    setTimeout(() => { $('modal').hidden = false; }, 400);
+    $('dlBtn').onclick = async () => {
+      const blob = new Blob([launcher(token)], { type: 'text/html' }), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'Barista-City.html'; document.body.appendChild(a); a.click(); a.remove();
+      $('dlBtn').disabled = true; $('dlMsg').className = 'msg ok'; $('dlMsg').textContent = 'Saved. Find Barista-City in your Downloads, or open the game now and add it to your home screen.';
+      try { await call({ action: 'downloaded', token }); } catch (e) {}
+    };
+    return;
+  }
+  if (j.status === 'used') {
+    v.innerHTML = '<section><h2>This link was already used</h2><p>Each link opens once, on one device. ' + (j.game ? 'This device already has it: <a href="' + j.game + '">open Barista City</a>.' : 'To get your own copy, <a href="./#get">get a new link</a>.') + '</p></section>'; return;
+  }
+  v.innerHTML = '<section><h2>This link is not valid</h2><p>It may be mistyped. <a href="./#get">Get your own link here</a>.</p></section>';
+}
+if (token) redeem();
+</script>
+</body>
+</html>
