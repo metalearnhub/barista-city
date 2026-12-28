@@ -1750,13 +1750,13 @@ const ART_N = 96;
 let art = null, artCal = null;
 const ART_PATS = ['heart', 'tulip', 'rosetta'];
 const ART_STEPS = {
-  heart: ['Hold to pour the base. Let go in the green zone.', 'Press and hold in the middle until the ring turns green.', 'Keep holding and drag to the left (tilt the cup back to level).'],
+  heart: ['Hold to pour the base. Let go in the green zone.', 'Press and hold in the middle until the ring turns green.', 'Keep holding and drag from right to left: the heart fills in as you drag.'],
   tulip: ['Hold to pour the base. Let go in the green zone.', 'Press each glowing dot as it lights up.', 'Swipe down along the arrow.'],
   rosetta: ['Hold to pour the base. Let go in the green zone.', 'Hold and swipe side to side while the guide moves up.', 'Swipe down along the arrow.'],
 };
 const ART_BASE = [0.38, 0.66];   // the green zone for letting go of the base
 const ART_HOLD = {
-  heart: { side: true, text: 'Turn the phone sideways, long side facing you, and tip the right end down a little, like tilting the cup toward your pitcher.' },
+  heart: { side: false, text: 'Keep the phone upright and tip its right side down a little, like tilting the cup toward your pitcher.' },
   tulip: { side: false, text: 'Keep the phone upright and tip its right side down a little, like tilting the cup toward your pitcher.' },
   rosetta: { side: false, text: 'Keep the phone upright and tip its right side down a little, like tilting the cup toward your pitcher.' },
 };
@@ -1818,7 +1818,6 @@ function artIntro() {
     ${a.need ? '' : `<div class="artPats">${pats}</div>`}
     <canvas id="artDemo" width="220" height="220"></canvas>
     <ol class="artHow">${ART_STEPS[a.target].map(s => `<li>${s}</li>`).join('')}</ol>
-    <p class="note">Bonus, not required: ${ART_HOLD[a.target].text}</p>
     <button class="big" id="artGo">Start pouring</button>
     <div class="pair"><button class="ghost" id="artSkip">${a.practice ? 'Close' : a.need ? 'Pour without art' : 'Just pour'}</button><button class="ghost" id="artCamGo">Camera pour (optional)</button></div>
     <button class="ghost wide" id="artCalBtn">Controls</button></div>`;
@@ -1954,9 +1953,9 @@ function artStep(dt) {
   } else if (a.ph === 'pull') {
     const hrt = a.target === 'heart';
     if (went) { a.pullStart = { x: a.sx, y: a.sy }; a.tilt0 = artSensor.has ? artHold(a.target).tilt : null; }
-    if (a.pullStart && (left || (close && (hrt ? a.pullStart.x - a.sx : a.sy - a.pullStart.y) > 0.6))) artPull({ x: a.sx, y: a.sy });
+    if (a.pullStart && (left || (close && (hrt ? a.pullStart.x - a.sx : a.sy - a.pullStart.y) > (hrt ? 0.55 : 0.6)))) artPull({ x: a.sx, y: a.sy });
     if (close) a.fill = Math.min(1, a.fill + dt * 0.25);
-    if (hrt && close) msg = 'Drag to the left…';
+    if (hrt && close) msg = a.pullStart && a.pullStart.x - a.sx > 0.2 ? 'The heart is filling in… keep going left' : 'Drag to the left…';
     if (a.pullTries && !a.pullRes) msg = hrt ? 'Drag further to the left, along the arrow.' : 'Swipe further down, all the way along the arrow.';
     if (a.pullRes || a.phT > 5) { artFinish(); return; }
   }
@@ -2020,7 +2019,7 @@ function artDraw() {
       x.strokeStyle = 'rgba(255,255,255,1)'; x.lineWidth = wdt * 0.3; x.beginPath(); x.moveTo(tx - 2 * k, ty + 2 * k); x.quadraticCurveTo(sx + 2 * k, ty + 22 * k, sx - wdt * 0.15, sy); x.stroke();
       x.restore();
     }
-    x.save(); x.translate(tx, ty); x.rotate(0.15); x.scale(1.25, 1.25); x.globalAlpha = a.pour ? 0.95 : 0.45;
+    x.save(); x.translate(tx, ty); x.rotate(0.15); x.scale(1.25, 1.25); x.globalAlpha = a.pour ? (a.ph === 'base' ? 0.95 : 0.7) : 0.45;
     const pg = x.createLinearGradient(8 * k, 0, 52 * k, 0); pg.addColorStop(0, '#f4f7f9'); pg.addColorStop(0.5, '#c9d1d6'); pg.addColorStop(1, '#9aa4ab');
     x.fillStyle = pg; x.strokeStyle = '#7d878e'; x.lineWidth = 1.5;
     x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(10 * k, 2 * k, 14 * k, 10 * k); x.lineTo(46 * k, 10 * k); x.lineTo(50 * k, 62 * k); x.quadraticCurveTo(32 * k, 68 * k, 12 * k, 62 * k); x.lineTo(14 * k, 18 * k); x.quadraticCurveTo(6 * k, 8 * k, 0, 0); x.closePath(); x.fill(); x.stroke();
@@ -2066,7 +2065,12 @@ function artLiveSpec(a) {
 }
 function artLive(x, g, a) {
   const R = g.R, t = a.t;
-  const sp = artLiveSpec(a); if (sp) artPaint(x, g, sp, 1);
+  let sp = artLiveSpec(a);
+  if (a.target === 'heart' && a.ph === 'pull' && a.pullStart && a.pour && sp) {   // the drag pulls the white into a heart, right to left
+    const p = clamp((a.pullStart.x - a.sx) / 0.55, 0, 1);
+    sp = Object.assign({}, sp, { morph: p, rot: Math.PI / 2, pull: p > 0.5, trail: p });
+  }
+  if (sp) artPaint(x, g, sp, 1);
   x.save(); x.lineCap = 'round';
   if (a.ph === 'draw' && a.target === 'heart') {           // a ring that fills while you hold
     const f = clamp(a.hold / 1.4, 0, 1), good = a.hold >= 1 && a.hold <= 2.6;
@@ -2118,9 +2122,10 @@ function artDemo(cv, k) {
       if (k === 'tulip') { const n = Math.min(3, Math.floor(d * 3.3)); if (n) artPaint(x, g, { kind: 'tulip', cx: 0, cy: 0, size: 0.55, layers: n, pull: false }, 1); fy = 110 + 92 * (0.38 - Math.min(2, Math.floor(d * 3)) * 0.38); down = (d * 3) % 1 < 0.6; }
       if (k === 'rosetta') { const n = Math.floor(d * 11); if (n > 1) artPaint(x, g, { kind: 'rosetta', cx: 0, cy: 0, size: 0.42, leaves: n, pull: false }, 1); fx = 110 + Math.sin(t * 12) * 20; fy = 110 + 92 * (0.5 - d); }
     } else if (t >= 4.5 && t < 5.5) {
-      label = k === 'heart' ? '3. Keep holding, drag left' : '3. Swipe down the arrow'; const p = t - 4.5;
+      label = k === 'heart' ? '3. Drag right to left' : '3. Swipe down the arrow'; const p = t - 4.5;
       const sp = k === 'heart' ? { kind: 'heart', size: 0.56 } : k === 'tulip' ? { kind: 'tulip', size: 0.55, layers: 3 } : { kind: 'rosetta', size: 0.42, leaves: 11 };
-      artPaint(x, g, Object.assign({ cx: 0, cy: 0, pull: false }, sp), 1); if (k === 'heart') { fy = 110; fx = 110 - p * 60; } else fy = 110 - 57 + p * 114;
+      if (k === 'heart') { Object.assign(sp, { morph: p, rot: Math.PI / 2, trail: p, pull: p > 0.5 }); fy = 110; fx = 140 - p * 100; } else sp.pull = false;
+      artPaint(x, g, Object.assign({ cx: 0, cy: 0 }, sp), 1); if (k !== 'heart') fy = 110 - 57 + p * 114;
     } else if (t >= 5.5) {
       label = 'Done'; down = false;
       const sp = k === 'heart' ? { kind: 'heart', size: 0.56 } : k === 'tulip' ? { kind: 'tulip', size: 0.55, layers: 3 } : { kind: 'rosetta', size: 0.42, leaves: 11 };
@@ -2141,7 +2146,8 @@ function artPaint(x, g, sp, p) {
   const lop = sp.lop || 0, L = u => u < 0 ? u * (1 + lop) : u * (1 - lop);
   const heart = (S, oy, round) => { x.beginPath(); for (let i = 0; i <= 64; i++) { const t = i / 64 * Math.PI * 2;
       let hx = 16 * Math.sin(t) ** 3, hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
-      if (round) { hx = 15 * Math.sin(t); hy = -15 * Math.cos(t); }
+      const m = sp.morph == null ? (round ? 0 : 1) : sp.morph;
+      hx = 15 * Math.sin(t) * (1 - m) + hx * m; hy = -15 * Math.cos(t) * (1 - m) + hy * m;
       const px = L(hx) * S / 16, py = hy * S / 16 + oy; i ? x.lineTo(px, py) : x.moveTo(px, py); } x.closePath(); x.fill(); };
   const crescent = (rx, ry, oy) => { x.beginPath(); x.ellipse(0, oy, rx * (1 - lop * 0.5), ry, 0, -0.2, Math.PI + 0.2); x.ellipse(0, oy - ry * 0.42, rx * 0.8, ry * 0.8, 0, Math.PI + 0.32, -0.32, true); x.closePath(); x.fill(); };
   const S = sp.size * R;
@@ -2149,7 +2155,8 @@ function artPaint(x, g, sp, p) {
     x.globalAlpha = p * 0.28; for (let i = 0; i < 6; i++) { x.beginPath(); x.arc(Math.sin(i * 2.3) * R * 0.35, Math.cos(i * 1.9) * R * 0.3, R * (0.07 + (i % 3) * 0.035), 0, 7); x.fill(); }
   } else if (sp.kind === 'heart') {
     heart(S, -S * 0.05, !sp.pull);
-    if (sp.pull) { x.shadowBlur = 0; x.lineWidth = R * 0.022; x.beginPath(); x.moveTo(0, -S * 0.55); x.quadraticCurveTo(L(S * 0.02), S * 0.4, 0, S * 1.08); x.stroke(); }
+    const tr = sp.trail == null ? (sp.pull ? 1 : 0) : sp.trail;
+    if (tr > 0) { x.shadowBlur = 0; x.lineWidth = R * 0.022; x.beginPath(); x.moveTo(0, -S * 0.55); x.quadraticCurveTo(L(S * 0.02), S * 0.4 * tr, 0, -S * 0.55 + S * 1.63 * tr); x.stroke(); }
   } else if (sp.kind === 'tulip') {
     const n = Math.max(1, sp.layers), step = S * 0.5, base = S * 0.25 * (n - 1);
     for (let i = 0; i < n; i++) { const k = 1 - i * 0.14, oy = base + S * 0.1 - i * step;
