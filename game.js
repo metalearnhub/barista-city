@@ -1746,7 +1746,7 @@ Object.assign(window.__bc, { pauseGame, resumeGame, saveShift, restoreShift });
 // your fingertip is the pitcher spout (drawn a little above the finger).
 // The pour is three guided steps; the art is drawn clean from how well you did them.
 // =====================================================================
-const ART_N = 96; let ART_PUSH = 5, ART_DEP = 1.7;
+const ART_N = 96;
 let art = null, artCal = null;
 const ART_PATS = ['heart', 'tulip', 'rosetta'];
 const ART_STEPS = {
@@ -1865,9 +1865,7 @@ function artGoPour(cam) { const a = art; clearInterval(a.oiv); artStart(cam && a
 function artStart(cam) {
   const a = art, el = $('artBox'), N = ART_N; a.cam = !!cam && artCam.on; a.high = false; a.camMiss = 0; a.sensor = artSensor.has; a.oErr = 0; a.oT = 0; a.wrongWay = false; a.el = null; a.final = null; a.reveal = null; a.stepShown = null;
   Object.assign(a, { ph: 'base', phT: 0, fill: 0, base: 0, baseRel: null, hold: 0, hits: 0, beat: 0, beatT: -0.8, beatDown: 0, beatHit: false, leaves: 0, laneT: 0, flipX: null, dirX: 0, pullStart: null, pullRes: null, pullTries: 0, prevDown: false, idle: 0, tiltGood: 0, tiltT: 0 });
-  a.stage = 'pour'; a.F = new Float32Array(N * N); a.U = new Float32Array(N * N); a.V = new Float32Array(N * N);
-  a.F2 = new Float32Array(N * N); a.U2 = new Float32Array(N * N); a.V2 = new Float32Array(N * N);
-  a.I = new Int16Array(N * N); a.I2 = new Int16Array(N * N); a.pulse = 1; a.log = []; a.lastFlip = 0; a.knocks = 0; a.P = null;
+  a.stage = 'pour'; a.knocks = 0;
   const ghost = mode() === 'easy' || G.tutorial;
   el.innerHTML = `<div class="artHud"><div><b>${LATTE_ART[a.target].name}</b> <span id="artStep"></span></div><div class="artFill"><i id="artFillBar"></i></div></div>
     <canvas id="artCv2"></canvas>${a.cam ? '<div class="artCamTip" id="artCamTip"></div>' : ''}
