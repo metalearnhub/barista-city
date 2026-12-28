@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Barista City Beta 1.0 · Free café game for coffee lovers</title>
-<meta name="description" content="Barista City is a free café game. Work behind the bar of a busy café, make real coffee drinks and pour your own latte art. Beta 1.0, made by Dijae from Bacoor, Cavite, Philippines.">
-<meta property="og:title" content="Barista City · Beta 1.0">
+<title>Barista City Beta 1.1 · Free café game for coffee lovers</title>
+<meta name="description" content="Barista City is a free café game. Work behind the bar of a busy café, make real coffee drinks and pour your own latte art. Beta 1.1, made by Dijae from Bacoor, Cavite, Philippines.">
+<meta property="og:title" content="Barista City · Beta 1.1">
 <meta property="og:description" content="A free café game for coffee lovers: real drinks, real workflow, latte art you pour yourself.">
 <meta property="og:image" content="https://apps.dijaedadula.com/games/barista-city/get/img/share.jpg">
 <meta name="theme-color" content="#24150e">
@@ -58,7 +58,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.0</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.1</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -130,6 +130,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.1 <span class="small">December 28, 2026</span></h3>
+    <ul><li>Optional gameplay stats: choose to share your play stats to help tune the game, and turn it off anytime in Settings.</li><li>Export and import your progress in Settings, to move it to another phone or browser.</li><li>The installed app now updates itself when a new version is out.</li><li>Brag card: latte arts you haven't poured yet show faintly, and older saves fill in what they can.</li><li>The version and build number show in About.</li></ul>
     <h3>Beta 1.0 <span class="small">December 28, 2026</span></h3>
     <ul><li>First public launch.</li></ul>
   </section>
@@ -159,7 +161,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </div></div>
 
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.0';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.1';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
