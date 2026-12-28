@@ -1,5 +1,5 @@
 // Barista City offline support. Bump VERSION on every release.
-const VERSION = 'barista-city-v27';
+const VERSION = 'barista-city-v28';
 const FILES = [
   './', 'index.html', 'style.css', 'data.js', 'audio.js', 'game.js', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
