@@ -252,3 +252,8 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 #artBox .calLevel svg{width:120px;height:120px}
 #artBox .cal .setrow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;text-align:left}
 #artBox .cal select{background:#2a1a12;color:#fff6e6;border:1px solid #7a5a3a;border-radius:8px;padding:6px}
+#artBox .big.alt{background:#c0563a}
+#artBox .pair .big{margin-top:8px}
+#artBox h3{font-family:'Baloo 2',sans-serif;font-size:18px;margin:16px 0 2px;text-align:left}
+#artBox #calCamCv{width:192px;height:144px;border-radius:12px;border:2px solid #7a5a3a;display:block;margin:6px auto;background:#000}
+#artBox .artCamTip{position:absolute;left:14px;right:14px;bottom:72px;background:rgba(0,0,0,.55);border-radius:12px;padding:8px 10px;font-size:14px;text-align:center}
