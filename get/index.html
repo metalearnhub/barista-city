@@ -23,7 +23,9 @@ header b{font-size:19px}.badge{font-size:12px;background:var(--crema);color:#2a1
 .hero{padding:10px 0 6px}
 h1{font-size:clamp(28px,6vw,46px);line-height:1.12;margin:6px 0 10px}
 .lead{font-size:18px;color:var(--muted);max-width:640px;margin:0 0 16px}
-.heroImg{width:100%;border-radius:18px;display:block;margin:12px 0 6px}
+.heroImg{width:100%;height:auto;border-radius:18px;display:block;margin:12px 0 6px}
+.card img,.arts{height:auto}
+.chal{background:linear-gradient(135deg,#2aa392,#1d6f64);border-radius:18px;padding:16px;margin:6px 0 14px}.chal h2{margin:0 0 6px;font-size:22px}.chal p{margin:4px 0}.chal .btn{margin-top:10px}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 22px;border-radius:14px;border:none;font:700 17px system-ui,sans-serif;cursor:pointer;text-decoration:none}
 .btn.main{background:var(--teal);color:#fff;box-shadow:0 4px 0 #1b6e62}.btn.main:disabled{opacity:.5}
 .btn.ghost{background:transparent;color:var(--cream);border:2px solid var(--line)}
@@ -61,6 +63,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
   <div id="tokenView" hidden></div>
 
   <div id="mainView">
+  <div id="chalBox" class="chal" hidden></div>
   <div class="hero">
     <h1>Run the bar of a busy café, one real coffee at a time.</h1>
     <p class="lead">Barista City puts you behind the counter. Grind, tamp, pull the shot, steam the milk and pour your own latte art for every guest in the queue.</p>
@@ -88,6 +91,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
       <li><b>Quests, levels and upgrades,</b> with a goal to reach and endless play after it.</li>
       <li><b>Three ways to play:</b> Easy shows every step, Barista gives hints, Pro gives none.</li>
       <li><b>Real café sounds:</b> jazz, cups, chatter, the grinder, steam and the service bell.</li>
+      <li><b>Brag and challenge:</b> share a card of your rank, stats and best latte art, and dare friends to beat it.</li>
       <li><b>Pause any time.</b> The game saves your shift when you leave.</li>
       <li><b>Works offline</b> once it's installed as an app.</li>
     </ul>
@@ -163,6 +167,17 @@ async function call(body) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.'); return j;
 }
 const params = new URLSearchParams(location.search), token = params.get('t');
+// a friend's challenge: show it, keep it for after the download, and pass it into the game
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function decodeChal(code) { try { const o = JSON.parse(decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/'))))); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
+let chal = params.get('c'); if (chal && decodeChal(chal)) { try { localStorage.setItem('bc-challenge', chal); } catch (e) {} } else { try { chal = localStorage.getItem('bc-challenge'); } catch (e) { chal = null; } }
+const withChal = u => chal ? u + (u.includes('?') ? '&' : '?') + 'c=' + encodeURIComponent(chal) : u;
+if (params.get('c') && decodeChal(chal)) {
+  const o = decodeChal(chal), n = v => Math.max(0, Math.round(+v || 0)), nm = esc(String(o.n || 'A barista').slice(0, 24));
+  $('chalBox').hidden = false;
+  $('chalBox').innerHTML = '<h2>' + nm + ' challenged you</h2><p>' + nm + ' is a level ' + n(o.l) + ' barista with <b>' + n(o.s) + '</b> drinks served, a <b>' + n(o.k) + '</b> five-star streak and a <b>' + n(o.h) + '%</b> heart. Can you beat that?</p>' +
+    '<a class="btn main" href="#get" style="background:#fff;color:#1d6f64;box-shadow:none">Get the game and take it on</a> <a class="btn ghost" style="border-color:#fff" href="' + withChal(GAME) + '">I already have it</a>';
+}
 
 // ----- landing: consent, then a unique link -----
 $('agree').onchange = () => { $('agreeBtn').disabled = !$('agree').checked; };
@@ -186,7 +201,7 @@ $('linkCopy').onclick = async () => { try { await navigator.clipboard.writeText(
 
 // ----- the one-time link -----
 function launcher(t) {
-  const url = GAME + '?k=' + encodeURIComponent(t);
+  const url = withChal(GAME + '?k=' + encodeURIComponent(t));
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Barista City</title><meta http-equiv="refresh" content="0;url=' + url + '"></head>' +
     '<body style="background:#1b100b;color:#fff6e6;font-family:sans-serif;text-align:center;padding:40px"><h1>Barista City</h1><p>Opening the game…</p><p><a style="color:#f2c28a" href="' + url + '">Tap here if it does not open</a></p></body></html>';
 }
@@ -197,7 +212,7 @@ async function redeem() {
   if (j.status === 'ok') {
     v.innerHTML = '<section><h2>Your Barista City is ready</h2><p>Tap <b>Download</b> to save it to this device, then open the game. This link works one time only.</p><button class="btn main wide" id="showDl">Download Barista City</button></section>';
     $('showDl').onclick = () => { $('modal').hidden = false; };
-    $('playBtn').href = GAME + '?k=' + encodeURIComponent(token);
+    $('playBtn').href = withChal(GAME + '?k=' + encodeURIComponent(token));
     setTimeout(() => { $('modal').hidden = false; }, 400);
     $('dlBtn').onclick = async () => {
       const blob = new Blob([launcher(token)], { type: 'text/html' }), a = document.createElement('a');

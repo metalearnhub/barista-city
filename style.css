@@ -289,3 +289,12 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 .bcScale{margin:2px 0 0}
 #sheetBody textarea,#sheetBody input[type=email]{width:100%;box-sizing:border-box;border-radius:12px;border:2px solid #6b4a36;background:#24150e;color:var(--cream);padding:10px;font:inherit;margin:4px 0 10px}
 .bcCheck{display:flex;gap:10px;align-items:flex-start;margin:4px 0 12px;line-height:1.4}.bcCheck input{width:22px;height:22px;flex:none;margin-top:1px}
+/* Brag card */
+.bragName label{display:block;font-weight:800;margin:6px 0 4px}
+#sheetBody .bragName input{width:100%;box-sizing:border-box;min-height:46px;border-radius:12px;border:2px solid #6b4a36;background:#24150e;color:var(--cream);padding:0 12px;font:inherit}
+.bragPrev{display:flex;justify-content:center;margin:6px 0 12px}
+.bragPrev img{max-width:100%;max-height:62vh;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.bragGo{margin-top:10px}
+.big.ghost{background:transparent;border:2px solid #7a5a3a;box-shadow:none;color:var(--cream)}
+.bragBadges{display:flex;flex-wrap:wrap;gap:8px}.bragBadges span{background:rgba(201,138,75,.2);border:1px solid var(--crema);color:#ffe2b8;border-radius:999px;padding:4px 12px;font-weight:800;font-size:14px}
+.bragVs{width:100%;border-collapse:collapse;margin:6px 0}.bragVs td,.bragVs th{padding:7px 8px;border-bottom:1px solid #4a3326;text-align:left}.bragVs th{color:var(--muted);font-size:13px}.bragVs td.win{color:#8fe6d6;font-weight:800}

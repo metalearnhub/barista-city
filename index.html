@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
 <body>
 <div id="app">
@@ -44,6 +44,7 @@
     <button data-go="recipes">Recipe book</button>
     <button data-go="shop">Equipment &amp; upgrades</button>
     <button data-go="quests">Quests</button>
+    <button id="bragMenu">Brag &amp; challenge friends</button>
     <button data-go="settings">Settings &amp; tutorial</button>
     <button id="artPracMenu">Practice latte art</button>
     <button id="artCalMenu">Latte art controls</button>
@@ -62,9 +63,9 @@
 <div id="machineBox" hidden></div>
 <div id="toast" aria-live="polite"></div>
 
-<script src="data.js?v=40"></script>
-<script src="audio.js?v=40"></script>
-<script src="game.js?v=40"></script>
+<script src="data.js?v=41"></script>
+<script src="audio.js?v=41"></script>
+<script src="game.js?v=41"></script>
 <script>
 // Installable app + offline play
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
