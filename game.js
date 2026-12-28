@@ -1755,6 +1755,7 @@ const ART_STEPS = {
   rosetta: ['Hold to pour the base. Let go in the green zone.', 'Hold and swipe up and down while the guide moves right.', 'Keep holding and drag from right to left: the rosetta forms as you drag.'],
 };
 const ART_BASE = [0.38, 0.66];   // the green zone for letting go of the base
+const ART_TIP = [8, 38], ART_LEVEL = 6;   // degrees: tipped toward the pitcher while pouring, level by the end of the drag
 const ART_HOLD = {
   heart: { side: false, text: 'Keep the phone upright and tip its right side down a little, like tilting the cup toward your pitcher.' },
   tulip: { side: false, text: 'Keep the phone upright and tip its right side down a little, like tilting the cup toward your pitcher.' },
@@ -1818,10 +1819,12 @@ function artIntro() {
     ${a.need ? '' : `<div class="artPats">${pats}</div>`}
     <canvas id="artDemo" width="220" height="220"></canvas>
     <ol class="artHow">${ART_STEPS[a.target].map(s => `<li>${s}</li>`).join('')}</ol>
+    <p class="artTiltTip">On a phone, tilt is part of it: tip the phone toward the pitcher (right side down) while you pour, then bring it back to level as you drag left. Computers skip this.</p>
     <button class="big" id="artGo">Start pouring</button>
     <div class="pair"><button class="ghost" id="artSkip">${a.practice ? 'Close' : a.need ? 'Pour without art' : 'Just pour'}</button><button class="ghost" id="artCamGo">Camera pour (optional)</button></div>
     <button class="ghost wide" id="artCalBtn">Controls</button></div>`;
   artDemo($('artDemo'), a.target);
+  if (!(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')) artSensorsOn();
   el.querySelectorAll('[data-pat]').forEach(b => b.onclick = () => { a.target = b.dataset.pat; artSet().last = a.target; save(); artIntro(); });
   $('artGo').onclick = async () => { await artAskMotion(); artStart(false); };
   $('artCamGo').onclick = async () => { await artAskMotion(); const ok = await artCamOn(); if (!ok) toast(artCam.err || 'The camera is not available, so touch pour is on.'); artStart(ok); };
@@ -1863,7 +1866,7 @@ function artOrientTick() {
 function artGoPour(cam) { const a = art; clearInterval(a.oiv); artStart(cam && artCam.on); }
 function artStart(cam) {
   const a = art, el = $('artBox'), N = ART_N; a.cam = !!cam && artCam.on; a.high = false; a.camMiss = 0; a.sensor = artSensor.has; a.oErr = 0; a.oT = 0; a.wrongWay = false; a.el = null; a.final = null; a.reveal = null; a.stepShown = null;
-  Object.assign(a, { ph: 'base', phT: 0, fill: 0, base: 0, baseRel: null, hold: 0, hits: 0, beat: 0, beatT: -0.8, beatDown: 0, beatHit: false, leaves: 0, laneT: 0, flipX: null, dirX: 0, pullStart: null, pullRes: null, pullTries: 0, holdAt: null, tilt0: null, prevDown: false, idle: 0, tiltGood: 0, tiltT: 0 });
+  Object.assign(a, { ph: 'base', phT: 0, fill: 0, base: 0, baseRel: null, hold: 0, hits: 0, beat: 0, beatT: -0.8, beatDown: 0, beatHit: false, leaves: 0, laneT: 0, flipX: null, dirX: 0, pullStart: null, pullRes: null, pullTries: 0, holdAt: null, tilt0: null, prevDown: false, idle: 0, tiltGood: 0, tiltT: 0, tiltPeak: 0, tiltNow: null });
   a.stage = 'pour'; a.knocks = 0;
   const ghost = mode() === 'easy' || G.tutorial;
   el.innerHTML = `<div class="artHud"><div><b>${LATTE_ART[a.target].name}</b> <span id="artStep"></span></div><div class="artFill"><i id="artFillBar"></i></div></div>
@@ -1914,7 +1917,9 @@ function artFrame(now) {
 function artStep(dt) {
   const a = art; a.t += dt; a.phT += dt;
   a.slosh[0] += (artSensor.tx - a.slosh[0]) * Math.min(1, dt * 5); a.slosh[1] += (artSensor.ty - a.slosh[1]) * Math.min(1, dt * 5);
-  if (a.sensor && artSensor.has && a.pour) { const h = artHold(a.target); a.tiltT += dt; if (h.axisOk && h.tilt >= 6 && h.tilt <= 38) a.tiltGood += dt; }
+  if (!a.sensor && artSensor.has) a.sensor = true;      // a phone with a tilt sensor: tilt is part of the pour
+  if (a.sensor && artSensor.has) { const tl = artHold(a.target).tilt; a.tiltNow = tl; a.tiltPeak = Math.max(tl, (a.tiltPeak || 0) - dt * 20);   // a short grace: levelling just as the drag starts still counts
+    if (a.ph !== 'pull' && a.pour) { a.tiltT += dt; if (tl >= ART_TIP[0] && tl <= ART_TIP[1]) a.tiltGood += dt; } }
   if (a.needLift && !(a.pour && !a.high)) a.needLift = false;
   const pressed = !!a.pour && !a.needLift, close = pressed && !a.high, was = a.prevDown; a.prevDown = a.ph === 'base' ? pressed : close;
   const now = a.prevDown, went = !was && now, left = was && !now;
@@ -1928,7 +1933,7 @@ function artStep(dt) {
     if (a.target === 'heart') {
       if (went || (close && !a.holdAt)) a.holdAt = { x: a.sx, y: a.sy };
       if (close && a.hold >= 0.4 && a.holdAt.x - a.sx > 0.1) {        // dragging left while still pouring: that's the pull
-        const st = a.holdAt; artPhase('pull'); a.needLift = false; a.pullStart = st; a.prevDown = true; a.tilt0 = artSensor.has ? artHold('heart').tilt : null;
+        const st = a.holdAt; artPhase('pull'); a.needLift = false; a.pullStart = st; a.prevDown = true; a.tilt0 = a.sensor ? a.tiltPeak : null;
       } else {
         if (close) { a.hold += dt; msg = a.hold < 1 ? 'Keep holding…' : a.hold <= 2.6 ? 'Ring is green: drag to the left!' : 'Drag to the left now!'; }
         if ((left && a.hold > 0.25) || a.hold > 4) artPhase('pull');
@@ -1953,10 +1958,10 @@ function artStep(dt) {
     if (!close) { a.idle += dt; if (a.idle > 7) artPhase('pull'); } else a.idle = 0;
   } else if (a.ph === 'pull') {
     const hrt = a.target === 'heart';
-    if (went) { a.pullStart = { x: a.sx, y: a.sy }; a.tilt0 = artSensor.has ? artHold(a.target).tilt : null; }
+    if (went) { a.pullStart = { x: a.sx, y: a.sy }; a.tilt0 = a.sensor ? a.tiltPeak : null; }
     if (a.pullStart && (left || (close && a.pullStart.x - a.sx > (hrt ? 0.55 : 0.6)))) artPull({ x: a.sx, y: a.sy });
     if (close) a.fill = Math.min(1, a.fill + dt * 0.25);
-    if (close) msg = a.pullStart && a.pullStart.x - a.sx > 0.2 ? `The ${LATTE_ART[a.target].name.toLowerCase()} is forming… keep going left` : 'Drag to the left…';
+    if (close) msg = a.pullStart && a.pullStart.x - a.sx > 0.2 ? `The ${LATTE_ART[a.target].name.toLowerCase()} is forming… keep going left${a.sensor ? ' and level the phone' : ''}` : a.sensor ? 'Drag to the left and level the phone…' : 'Drag to the left…';
     if (a.pullTries && !a.pullRes) msg = hrt ? 'Drag further to the left, along the arrow.' : 'Swipe further to the left, all the way along the arrow.';
     if (a.pullRes || a.phT > 8) { artFinish(); return; }
   }
@@ -1964,18 +1969,18 @@ function artStep(dt) {
   const fb = $('artFillBar'); if (fb) fb.style.width = (a.fill * 100).toFixed(0) + '%';
 }
 function artPhase(p) { const a = art; a.ph = p; a.phT = 0; a.idle = 0; a.pullStart = null; a.needLift = !!a.pour && !a.high && p !== 'pull'; a.prevDown = false; }   // every art can keep holding into the pull, like the heart
+function artTiltPull(a) { if (!a.sensor || !artSensor.has) return null; const t1 = artHold(a.target).tilt; return { t0: a.tilt0 == null ? t1 : a.tilt0, t1 }; }
 function artPull(e) {
   const a = art, s = a.pullStart; a.pullStart = null;
   if (a.target === 'heart') {                                  // the heart is poured sideways: the pull goes to the left
     const dl = s.x - e.x, dy = e.y - s.y, need = 0.12;
     if (dl < need) { a.pullTries++; if (a.pullTries < 3) return; }
-    const levelled = a.tilt0 != null && artSensor.has ? a.tilt0 - artHold('heart').tilt >= 4 || artHold('heart').tilt < 8 : null;
-    a.pullRes = { ok: dl >= need, ang: Math.atan2(dy, Math.max(0.01, dl)), off: (s.y + e.y) / 2, len: dl, levelled };
+    a.pullRes = { ok: dl >= need, ang: Math.atan2(dy, Math.max(0.01, dl)), off: (s.y + e.y) / 2, len: dl, tl: artTiltPull(a) };
     return;
   }
   const dx = e.y - s.y, dy = s.x - e.x;                         // sideways too: the pull runs right to left
   if (dy < 0.3) { a.pullTries++; if (a.pullTries < 3) return; }
-  a.pullRes = { ok: dy >= 0.3, ang: Math.atan2(dx, Math.max(0.01, dy)), off: (s.y + e.y) / 2, len: dy };
+  a.pullRes = { ok: dy >= 0.3, ang: Math.atan2(dx, Math.max(0.01, dy)), off: (s.y + e.y) / 2, len: dy, tl: artTiltPull(a) };
 }
 function artDraw() {
   const a = art, cv = a.cv, x = cv.getContext && cv.getContext('2d'), N = ART_N, g = artGeo(); if (!x) return;
@@ -1992,9 +1997,12 @@ function artDraw() {
   const b0 = a.base; cg.addColorStop(0, `rgb(${110 + b0 * 40},${62 + b0 * 30},${34 + b0 * 22})`); cg.addColorStop(0.75, `rgb(${128 + b0 * 30},${76 + b0 * 24},${40 + b0 * 18})`); cg.addColorStop(1, '#c49a6c');
   x.fillStyle = cg; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2);
   const gr = x.createLinearGradient(g.cx - a.slosh[0] * sr, g.cy - a.slosh[1] * sr, g.cx + a.slosh[0] * sr, g.cy + a.slosh[1] * sr);
-  gr.addColorStop(0, 'rgba(0,0,0,0.16)'); gr.addColorStop(1, 'rgba(255,255,255,0.07)');
+  gr.addColorStop(0, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0.1)');
   x.fillStyle = gr; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2);
-  const ox = a.slosh[0] * g.R * 0.06, oy = a.slosh[1] * g.R * 0.06;
+  if (a.sensor && !a.final && a.base > 0.05) {             // milk pooling on the low side of the tipped cup
+    const m = Math.hypot(a.slosh[0], a.slosh[1]); if (m > 0.05) { const px = g.cx + a.slosh[0] / m * sr * 0.55, py = g.cy + a.slosh[1] / m * sr * 0.55;
+      const pg = x.createRadialGradient(px, py, 0, px, py, sr * 0.7); pg.addColorStop(0, `rgba(235,210,175,${Math.min(0.35, m * 0.5) * a.base})`); pg.addColorStop(1, 'rgba(235,210,175,0)'); x.fillStyle = pg; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2); } }
+  const ox = a.slosh[0] * g.R * 0.13, oy = a.slosh[1] * g.R * 0.13;
   x.save(); x.translate(ox, oy);
   if (a.final) artPaint(x, g, a.final, a.reveal == null ? 1 : a.reveal);
   if (!a.final || a.reveal < 1) { x.globalAlpha = a.final ? 1 - a.reveal : 1; artLive(x, g, a); x.globalAlpha = 1; }
@@ -2006,6 +2014,15 @@ function artDraw() {
     x.globalAlpha = 0.5; x.imageSmoothingEnabled = true; x.drawImage(a.ghostCv, g.cx - g.R, g.cy - g.R, g.R * 2, g.R * 2); x.globalAlpha = 1; }
   if (a.settle > 0) { x.strokeStyle = `rgba(255,255,255,${a.settle * 0.5})`; x.lineWidth = 3; x.beginPath(); x.arc(g.cx, g.cy, sr * (1 - a.settle * 0.3), 0, 7); x.stroke(); }
   x.restore();
+  if (a.sensor && !a.final && a.tiltNow != null) {           // a level gauge: tip while pouring, level during the drag
+    const R = g.R, yb = g.cy - R * 1.5, bw = R * 1.6, bx = g.cx - bw / 2, bh = R * 0.07, lo = -10, hi = 45, X = d => bx + bw * clamp((d - lo) / (hi - lo), 0, 1);
+    const lev = a.ph === 'pull', z = lev ? [-ART_LEVEL, ART_LEVEL] : ART_TIP, ok = a.tiltNow >= z[0] && a.tiltNow <= z[1];
+    x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(bx, yb, bw, bh);
+    x.fillStyle = '#3fd0a0'; x.fillRect(X(z[0]), yb, X(z[1]) - X(z[0]), bh);
+    x.fillStyle = ok ? '#3fd0a0' : '#ffd27a'; x.beginPath(); x.arc(X(a.tiltNow), yb + bh / 2, bh * 1.1, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke();
+    x.font = `${Math.round(R * 0.1)}px sans-serif`; x.textAlign = 'center'; x.fillStyle = ok ? '#a8f0d4' : '#fff6e6';
+    x.fillText(lev ? (ok ? 'Level ✓' : 'Level the phone as you drag') : ok ? 'Cup tipped ✓' : 'Tip the phone: right side down', g.cx, yb - bh * 0.9); x.textAlign = 'start';
+  }
   if (a.ph === 'base' && !a.final) {                          // where to let go of the base, under the cup
     const R = g.R, yb = g.cy + R * 1.45, bw = R * 1.6, bx = g.cx - bw / 2, bh = R * 0.09;
     x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(bx, yb, bw, bh);
@@ -2226,7 +2243,6 @@ function artScore(a) {
     if (deg > 35) { rot = side - P.ang * 0.5; lop = clamp((deg - 35) / 40, 0.1, 0.3); flaws.push([0.88, 'Your drag went off at a slant, so the heart came out lopsided. Drag straight to the left.']); }
     else if (Math.abs(P.off) > 0.35) { lop = 0.15; flaws.push([0.9, 'Your drag missed the middle, so one side is bigger. Drag left through the centre.']); }
     if (P.len < 0.25) flaws.push([0.94, 'Short drag: pull a little further to the left.']);
-    if (P.levelled) bonus0 += 0.04;
   } else {
     const deg = Math.abs(P.ang) * 180 / Math.PI;
     if (deg > 22) { rot = side + P.ang * 0.6; lop = clamp((deg - 22) / 40, 0.1, 0.35); flaws.push([0.85, `Your swipe went off at an angle, so the ${LATTE_ART[k].name.toLowerCase()} came out lopsided. Follow the arrow straight to the left.`]); }
@@ -2234,7 +2250,13 @@ function artScore(a) {
     if (P.len < 0.5) flaws.push([0.92, 'Short pull: swipe the whole length of the arrow.']);
   }
   let bonus = bonus0 + (a.knocks > 0 ? 0.02 : 0) + tier('pitcher') * 0.02;
-  if (a.sensor && a.tiltT > 1) { const fr = a.tiltGood / a.tiltT; bonus += 0.04 * fr; if (!easy && fr < 0.25) { cx = 0.08; flaws.push([0.94, 'Tip the cup a little toward your pouring hand for a cleaner shape.']); } }
+  if (a.sensor && a.tiltT > 0.8) {                         // the tilt: tipped while pouring, levelled during the drag
+    const fr = a.tiltGood / a.tiltT, tl = pull && P.tl;
+    if (fr < 0.35) { size *= 0.82; flaws.push([0.78, 'The cup stayed level while you poured, so the milk never pooled and the art came out thin. Tip the phone toward the pitcher (right side down) as you pour.']); }
+    else if (tl && tl.t0 < ART_LEVEL) { size *= 1.18; lop = Math.max(lop, 0.1); } if (fr >= 0.35 && tl && tl.t0 < ART_LEVEL) flaws.push([0.85, 'You levelled the cup before the drag, so the art spread flat. Keep it tipped until you drag, then level it as you drag left.']);
+    else if (tl && tl.t1 > Math.max(ART_LEVEL, tl.t0 * 0.5)) { cx = clamp(0.15 + tl.t1 / 60, 0.22, 0.36); lop = Math.max(lop, 0.22); flaws.push([0.74, 'The cup was still tipped when the drag ended, so the art slid to one side. Bring the phone back to level as you drag left.']); }
+    else if (tl) bonus += 0.03;
+  }
   let score = 1; for (const f of flaws) score *= f[0];
   score = clamp(score + bonus, 0.1, 1);
   const worst = flaws.slice().sort((p, q) => p[0] - q[0])[0];

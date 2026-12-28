@@ -278,3 +278,4 @@ canvas#artCv{width:100%;max-width:300px;aspect-ratio:1;touch-action:none;display
 #artBox .calBar .big{margin:0}
 #artBox #artDemo{display:block;width:200px;height:200px;margin:6px auto 2px}
 #artBox .ghost.wide{width:100%}
+#artBox .artTiltTip{font-size:13px;opacity:.8;margin:0 0 10px;line-height:1.4}
