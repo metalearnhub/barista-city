@@ -1756,7 +1756,7 @@ const ART_STEPS = {
   rosetta: ['Pour into the middle to build the base.', 'Wiggle side to side while you slowly move up.', 'At the top, swipe straight down through the leaf.'],
 };
 function artSet() { const st = S.settings.art = Object.assign({ b0: 0, g0: 0, tilt: 1, knock: 2, offset: 44, ask: 'ask', motion: true }, S.settings.art || {}); st.cam = Object.assign({ color: 'red', hue: 0, sat: 0.6, val: 0.6, near: 0.2, far: 0.05, flip: true }, st.cam || {}); return st; }
-function artPatOk(k) { return LATTE_ART[k] && LATTE_ART[k].lvl <= S.lvl; }
+function artPatOk(k) { return LATTE_ART[k] && (LATTE_ART[k].lvl <= S.lvl || (art && art.practice)); }
 
 // ---------- sensors ----------
 const artSensor = { tx: 0, ty: 0, beta: null, gamma: null, lastA: null, knocks: 0, lastKnock: 0, on: false };
@@ -1836,7 +1836,7 @@ function artStart(cam) {
   $('artDone').onclick = () => artFinish();
   a.last = performance.now(); if (!window.__bcNoRaf) a.raf = requestAnimationFrame(artFrame);
 }
-function artGeo() { const a = art, w = a.cv.width, h = a.cv.height, R = Math.min(w * 0.44, h * 0.36); return { w, h, R, cx: w / 2, cy: h * 0.5 }; }
+function artGeo() { const a = art, w = a.cv.width, h = a.cv.height, R = Math.min(w * 0.34, h * 0.32); return { w, h, R, cx: w / 2, cy: h * 0.5 }; }
 function artToCup(e) {
   const a = art, r = a.cv.getBoundingClientRect(), g = artGeo(), off = artSet().offset * a.dpr;
   const px = (e.clientX - r.left) * a.dpr, py = (e.clientY - r.top) * a.dpr - off;
@@ -1955,17 +1955,23 @@ function artDraw() {
   const gr = x.createLinearGradient(g.cx - a.slosh[0] * sr, g.cy - a.slosh[1] * sr, g.cx + a.slosh[0] * sr, g.cy + a.slosh[1] * sr);
   gr.addColorStop(0, 'rgba(0,0,0,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0.08)');
   x.fillStyle = gr; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2);
-  if (a.ghost) { x.globalAlpha = 0.22; x.fillStyle = '#fff'; const st = 2 * g.R / N; for (let y = 0; y < N; y += 2) for (let x2 = 0; x2 < N; x2 += 2) if (a.tpl[y * N + x2]) x.fillRect(g.cx - g.R + x2 * st, g.cy - g.R + y * st, st * 1.2, st * 1.2); x.globalAlpha = 1; }
+  if (a.ghost) {
+    if (!a.ghostCv) { const gc = a.ghostCv = document.createElement('canvas'); gc.width = gc.height = N; const gx = gc.getContext('2d'), im = gx.createImageData(N, N);
+      for (let i = 0; i < N * N; i++) { const e = a.tpl[i] && !(a.tpl[i - 1] && a.tpl[i + 1] && a.tpl[i - N] && a.tpl[i + N]); im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = e ? 230 : a.tpl[i] ? 40 : 0; }
+      gx.putImageData(im, 0, 0); }
+    x.globalAlpha = 0.5; x.imageSmoothingEnabled = true; x.drawImage(a.ghostCv, g.cx - g.R, g.cy - g.R, g.R * 2, g.R * 2); x.globalAlpha = 1; }
   if (a.settle > 0) { x.strokeStyle = `rgba(255,255,255,${a.settle * 0.5})`; x.lineWidth = 3; x.beginPath(); x.arc(g.cx, g.cy, sr * (1 - a.settle * 0.3), 0, 7); x.stroke(); }
   x.restore();
   // the pitcher: spout at the "nail tip", hand below
   if (a.px != null) {
     const sx = a.px, sy = a.py, k = g.R / 150;
     if (a.pour) { x.strokeStyle = 'rgba(255,250,240,0.95)'; x.lineWidth = (a.fill < 0.5 || a.high ? 5 : 8) * k; x.beginPath(); x.moveTo(sx, sy - 6 * k); x.lineTo(sx, sy); x.stroke(); }
-    x.save(); x.translate(sx, sy); x.rotate(-0.5);
-    x.fillStyle = 'rgba(220,228,232,0.92)'; x.strokeStyle = '#8a949c'; x.lineWidth = 2;
-    x.beginPath(); x.moveTo(0, 0); x.lineTo(16 * k, -10 * k); x.lineTo(60 * k, -10 * k); x.lineTo(64 * k, 46 * k); x.lineTo(12 * k, 46 * k); x.lineTo(10 * k, 6 * k); x.closePath(); x.fill(); x.stroke();
-    x.restore();
+    x.save(); x.translate(sx, sy); x.rotate(0.55); x.globalAlpha = a.pour ? 0.78 : 0.4;
+    const pg = x.createLinearGradient(8 * k, 0, 52 * k, 0); pg.addColorStop(0, '#f4f7f9'); pg.addColorStop(0.5, '#c9d1d6'); pg.addColorStop(1, '#9aa4ab');
+    x.fillStyle = pg; x.strokeStyle = '#7d878e'; x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(10 * k, 2 * k, 14 * k, 10 * k); x.lineTo(46 * k, 10 * k); x.lineTo(50 * k, 62 * k); x.quadraticCurveTo(32 * k, 68 * k, 12 * k, 62 * k); x.lineTo(14 * k, 18 * k); x.quadraticCurveTo(6 * k, 8 * k, 0, 0); x.closePath(); x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(46 * k, 20 * k); x.quadraticCurveTo(64 * k, 24 * k, 60 * k, 44 * k); x.quadraticCurveTo(56 * k, 52 * k, 49 * k, 50 * k); x.lineWidth = 5 * k; x.strokeStyle = '#9aa4ab'; x.stroke();
+    x.restore(); x.globalAlpha = 1;
     x.fillStyle = 'rgba(42,163,146,0.9)'; x.beginPath(); x.arc(sx, sy, 4 * k + 2, 0, 7); x.fill();
   }
   if (a.cam && artCam.cv) {                                    // small camera preview so you can aim
