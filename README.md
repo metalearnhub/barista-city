@@ -4,7 +4,7 @@ A mobile-first café game. Guests line up at the counter, and you make every dri
 
 - 19 drinks with real ratios: espresso, ristretto, lungo, americano, long black, macchiato, cortado, piccolo, cappuccino, flat white, latte, mocha, iced latte, caramel macchiato, breve, white mocha, Spanish latte, affogato, con panna.
 - Equipment you can upgrade: espresso machine (up to a spring lever and a multi-boiler), grinder, WDT tool and palm distributor, click tamper, bottomless portafilter, scales, pitchers, thermometer, and café upgrades.
-- All sound is synthesized live with the Web Audio API: grinder, tamp, pump and shot, steam wand stretching and texturing, milk pours, pumps, ice, whipped cream, service bell, door chime, café chatter and lo-fi jazz.
+- Real café sound: CC0 jazz loops, café chatter, cups, grinder, machine, steam wand and the service bell (see games/barista-city/CREDITS.md).
 - Progress saves on the device (localStorage).
 
 Plain HTML, CSS and JavaScript. The game lives in `games/barista-city/` and is served at https://apps.dijaedadula.com/games/barista-city/ (GitHub Pages with the custom domain in `CNAME`). The root `index.html` is the apps home and sends old Barista City links to the game.
