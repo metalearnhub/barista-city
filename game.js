@@ -1750,7 +1750,7 @@ const ART_N = 96;
 let art = null, artCal = null;
 const ART_PATS = ['heart', 'tulip', 'rosetta'];
 const ART_STEPS = {
-  heart: ['Hold to pour the base. Let go in the green zone.', 'Press and hold in the middle until the ring is full.', 'Swipe down along the arrow.'],
+  heart: ['Hold to pour the base. Let go in the green zone.', 'Press and hold in the middle until the ring turns green.', 'Keep holding and drag to the left (tilt the cup back to level).'],
   tulip: ['Hold to pour the base. Let go in the green zone.', 'Press each glowing dot as it lights up.', 'Swipe down along the arrow.'],
   rosetta: ['Hold to pour the base. Let go in the green zone.', 'Hold and swipe side to side while the guide moves up.', 'Swipe down along the arrow.'],
 };
@@ -1864,7 +1864,7 @@ function artOrientTick() {
 function artGoPour(cam) { const a = art; clearInterval(a.oiv); artStart(cam && artCam.on); }
 function artStart(cam) {
   const a = art, el = $('artBox'), N = ART_N; a.cam = !!cam && artCam.on; a.high = false; a.camMiss = 0; a.sensor = artSensor.has; a.oErr = 0; a.oT = 0; a.wrongWay = false; a.el = null; a.final = null; a.reveal = null; a.stepShown = null;
-  Object.assign(a, { ph: 'base', phT: 0, fill: 0, base: 0, baseRel: null, hold: 0, hits: 0, beat: 0, beatT: -0.8, beatDown: 0, beatHit: false, leaves: 0, laneT: 0, flipX: null, dirX: 0, pullStart: null, pullRes: null, pullTries: 0, prevDown: false, idle: 0, tiltGood: 0, tiltT: 0 });
+  Object.assign(a, { ph: 'base', phT: 0, fill: 0, base: 0, baseRel: null, hold: 0, hits: 0, beat: 0, beatT: -0.8, beatDown: 0, beatHit: false, leaves: 0, laneT: 0, flipX: null, dirX: 0, pullStart: null, pullRes: null, pullTries: 0, holdAt: null, tilt0: null, prevDown: false, idle: 0, tiltGood: 0, tiltT: 0 });
   a.stage = 'pour'; a.knocks = 0;
   const ghost = mode() === 'easy' || G.tutorial;
   el.innerHTML = `<div class="artHud"><div><b>${LATTE_ART[a.target].name}</b> <span id="artStep"></span></div><div class="artFill"><i id="artFillBar"></i></div></div>
@@ -1927,8 +1927,13 @@ function artStep(dt) {
   } else if (a.ph === 'draw') {
     if (close) a.fill = Math.min(0.94, a.fill + dt * 0.1);
     if (a.target === 'heart') {
-      if (close) { a.hold += dt; msg = a.hold < 1 ? 'Keep holding…' : a.hold <= 2.6 ? 'Ring is full: let go!' : 'Let go!'; }
-      if ((left && a.hold > 0.25) || a.hold > 3.6) artPhase('pull');
+      if (went || (close && !a.holdAt)) a.holdAt = { x: a.sx, y: a.sy };
+      if (close && a.hold >= 0.4 && a.holdAt.x - a.sx > 0.1) {        // dragging left while still pouring: that's the pull
+        const st = a.holdAt; artPhase('pull'); a.needLift = false; a.pullStart = st; a.prevDown = true; a.tilt0 = artSensor.has ? artHold('heart').tilt : null;
+      } else {
+        if (close) { a.hold += dt; msg = a.hold < 1 ? 'Keep holding…' : a.hold <= 2.6 ? 'Ring is green: drag to the left!' : 'Drag to the left now!'; }
+        if ((left && a.hold > 0.25) || a.hold > 4) artPhase('pull');
+      }
     } else if (a.target === 'tulip') {
       a.beatT += dt;
       if (a.beatT > 0 && close) { a.beatDown += dt; if (a.beatDown >= 0.22 && !a.beatHit) { a.beatHit = true; a.hits++; SFX.play('tap'); } }
@@ -1947,10 +1952,12 @@ function artStep(dt) {
     }
     if (!close) { a.idle += dt; if (a.idle > 7) artPhase('pull'); } else a.idle = 0;
   } else if (a.ph === 'pull') {
-    if (went) a.pullStart = { x: a.sx, y: a.sy };
-    if (a.pullStart && (left || (close && a.sy - a.pullStart.y > 0.6))) artPull({ x: a.sx, y: a.sy });
+    const hrt = a.target === 'heart';
+    if (went) { a.pullStart = { x: a.sx, y: a.sy }; a.tilt0 = artSensor.has ? artHold(a.target).tilt : null; }
+    if (a.pullStart && (left || (close && (hrt ? a.pullStart.x - a.sx : a.sy - a.pullStart.y) > 0.6))) artPull({ x: a.sx, y: a.sy });
     if (close) a.fill = Math.min(1, a.fill + dt * 0.25);
-    if (a.pullTries && !a.pullRes) msg = 'Swipe further down, all the way along the arrow.';
+    if (hrt && close) msg = 'Drag to the left…';
+    if (a.pullTries && !a.pullRes) msg = hrt ? 'Drag further to the left, along the arrow.' : 'Swipe further down, all the way along the arrow.';
     if (a.pullRes || a.phT > 5) { artFinish(); return; }
   }
   if (msg !== a.stepShown) { a.stepShown = msg; const t = $('artStep'); if (t) t.textContent = msg; }
@@ -1959,6 +1966,13 @@ function artStep(dt) {
 function artPhase(p) { const a = art; a.ph = p; a.phT = 0; a.idle = 0; a.pullStart = null; a.needLift = !!a.pour && !a.high && !(p === 'pull' && a.target === 'rosetta'); a.prevDown = false; }
 function artPull(e) {
   const a = art, s = a.pullStart; a.pullStart = null;
+  if (a.target === 'heart') {                                  // the heart is poured sideways: the pull goes to the left
+    const dl = s.x - e.x, dy = e.y - s.y, need = 0.12;
+    if (dl < need) { a.pullTries++; if (a.pullTries < 3) return; }
+    const levelled = a.tilt0 != null && artSensor.has ? a.tilt0 - artHold('heart').tilt >= 4 || artHold('heart').tilt < 8 : null;
+    a.pullRes = { ok: dl >= need, ang: Math.atan2(dy, Math.max(0.01, dl)), off: (s.y + e.y) / 2, len: dl, levelled };
+    return;
+  }
   const dx = e.x - s.x, dy = e.y - s.y;
   if (dy < 0.3) { a.pullTries++; if (a.pullTries < 3) return; }
   a.pullRes = { ok: dy >= 0.3, ang: Math.atan2(dx, Math.max(0.01, dy)), off: (s.x + e.x) / 2, len: dy };
@@ -1993,10 +2007,20 @@ function artDraw() {
   if (a.settle > 0) { x.strokeStyle = `rgba(255,255,255,${a.settle * 0.5})`; x.lineWidth = 3; x.beginPath(); x.arc(g.cx, g.cy, sr * (1 - a.settle * 0.3), 0, 7); x.stroke(); }
   x.restore();
   // the pitcher: spout at the "nail tip", hand below
-  if (a.px != null) {
-    const sx = a.px, sy = a.py, k = g.R / 150;
-    if (a.pour) { x.strokeStyle = 'rgba(255,250,240,0.95)'; x.lineWidth = (a.fill < 0.5 || a.high ? 5 : 8) * k; x.beginPath(); x.moveTo(sx, sy - 6 * k); x.lineTo(sx, sy); x.stroke(); }
-    x.save(); x.translate(sx, sy); x.rotate(0.55); x.globalAlpha = a.pour ? 0.78 : 0.4;
+  if (a.px != null && !a.final) {
+    const sx = a.px, sy = a.py, k = g.R / 150, hi = a.ph === 'base' || a.high, lift = a.pour ? (hi ? 1.35 : 0.85) : 1.1;
+    const tx = sx + 34 * k * lift, ty = sy - 78 * k * lift;          // the spout sits above and to the right; milk falls to your fingertip
+    if (a.pour) {                                              // the milk stream and its splash
+      const wdt = (hi ? 6 : 11) * k, tt = a.t;
+      x.save(); x.lineCap = 'round';
+      if (hi) { x.fillStyle = 'rgba(230,200,160,0.35)'; x.beginPath(); x.arc(sx, sy, g.R * (0.16 + 0.04 * Math.sin(tt * 9)), 0, 7); x.fill(); }
+      for (let i = 0; i < 3; i++) { const ph = (tt * 1.6 + i / 3) % 1; x.strokeStyle = `rgba(255,250,240,${0.55 * (1 - ph)})`; x.lineWidth = 2 * k; x.beginPath(); x.arc(sx, sy, g.R * (0.05 + ph * (hi ? 0.2 : 0.12)), 0, 7); x.stroke(); }
+      const sg = x.createLinearGradient(tx, ty, sx, sy); sg.addColorStop(0, 'rgba(255,252,245,0.85)'); sg.addColorStop(1, 'rgba(255,252,245,1)');
+      x.strokeStyle = sg; x.lineWidth = wdt; x.beginPath(); x.moveTo(tx, ty); x.quadraticCurveTo(sx + 4 * k, ty + 20 * k, sx, sy); x.stroke();
+      x.strokeStyle = 'rgba(255,255,255,1)'; x.lineWidth = wdt * 0.3; x.beginPath(); x.moveTo(tx - 2 * k, ty + 2 * k); x.quadraticCurveTo(sx + 2 * k, ty + 22 * k, sx - wdt * 0.15, sy); x.stroke();
+      x.restore();
+    }
+    x.save(); x.translate(tx, ty); x.rotate(0.15); x.scale(1.25, 1.25); x.globalAlpha = a.pour ? 0.95 : 0.45;
     const pg = x.createLinearGradient(8 * k, 0, 52 * k, 0); pg.addColorStop(0, '#f4f7f9'); pg.addColorStop(0.5, '#c9d1d6'); pg.addColorStop(1, '#9aa4ab');
     x.fillStyle = pg; x.strokeStyle = '#7d878e'; x.lineWidth = 1.5;
     x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(10 * k, 2 * k, 14 * k, 10 * k); x.lineTo(46 * k, 10 * k); x.lineTo(50 * k, 62 * k); x.quadraticCurveTo(32 * k, 68 * k, 12 * k, 62 * k); x.lineTo(14 * k, 18 * k); x.quadraticCurveTo(6 * k, 8 * k, 0, 0); x.closePath(); x.fill(); x.stroke();
@@ -2068,10 +2092,11 @@ function artLive(x, g, a) {
     x.fillStyle = '#3fd0a0'; x.fillRect(g.cx - R * 0.6 + R * 1.2 * ART_BASE[0] / 0.8, yb, R * 1.2 * (ART_BASE[1] - ART_BASE[0]) / 0.8, R * 0.06);
     x.fillStyle = '#fff'; x.fillRect(g.cx - R * 0.6 + R * 1.2 * a.fill / 0.8 - 2, yb - R * 0.03, 4, R * 0.12);
   }
-  if (a.ph === 'pull') {                                    // a glowing arrow to swipe along
-    const gl = 0.55 + 0.4 * Math.sin(t * 6); x.strokeStyle = `rgba(120,240,200,${gl})`; x.lineWidth = R * 0.05;
-    x.beginPath(); x.moveTo(g.cx, g.cy - R * 0.62); x.lineTo(g.cx, g.cy + R * 0.62); x.stroke();
-    x.fillStyle = `rgba(120,240,200,${gl})`; x.beginPath(); x.moveTo(g.cx, g.cy + R * 0.78); x.lineTo(g.cx - R * 0.1, g.cy + R * 0.6); x.lineTo(g.cx + R * 0.1, g.cy + R * 0.6); x.fill();
+  if (a.ph === 'pull' || (a.ph === 'draw' && a.target === 'heart' && a.hold >= 1)) {   // a glowing arrow to follow
+    const gl = 0.55 + 0.4 * Math.sin(t * 6), c = `rgba(120,240,200,${gl})`; x.strokeStyle = c; x.fillStyle = c; x.lineWidth = R * 0.05;
+    x.save(); x.translate(g.cx, g.cy); if (a.target === 'heart') x.rotate(Math.PI / 2);
+    x.beginPath(); x.moveTo(0, -R * 0.62); x.lineTo(0, R * 0.62); x.stroke();
+    x.beginPath(); x.moveTo(0, R * 0.78); x.lineTo(-R * 0.1, R * 0.6); x.lineTo(R * 0.1, R * 0.6); x.fill(); x.restore();
   }
   x.restore();
 }
@@ -2093,13 +2118,13 @@ function artDemo(cv, k) {
       if (k === 'tulip') { const n = Math.min(3, Math.floor(d * 3.3)); if (n) artPaint(x, g, { kind: 'tulip', cx: 0, cy: 0, size: 0.55, layers: n, pull: false }, 1); fy = 110 + 92 * (0.38 - Math.min(2, Math.floor(d * 3)) * 0.38); down = (d * 3) % 1 < 0.6; }
       if (k === 'rosetta') { const n = Math.floor(d * 11); if (n > 1) artPaint(x, g, { kind: 'rosetta', cx: 0, cy: 0, size: 0.42, leaves: n, pull: false }, 1); fx = 110 + Math.sin(t * 12) * 20; fy = 110 + 92 * (0.5 - d); }
     } else if (t >= 4.5 && t < 5.5) {
-      label = '3. Swipe down the arrow'; const p = t - 4.5;
+      label = k === 'heart' ? '3. Keep holding, drag left' : '3. Swipe down the arrow'; const p = t - 4.5;
       const sp = k === 'heart' ? { kind: 'heart', size: 0.56 } : k === 'tulip' ? { kind: 'tulip', size: 0.55, layers: 3 } : { kind: 'rosetta', size: 0.42, leaves: 11 };
-      artPaint(x, g, Object.assign({ cx: 0, cy: 0, pull: false }, sp), 1); fy = 110 - 57 + p * 114;
+      artPaint(x, g, Object.assign({ cx: 0, cy: 0, pull: false }, sp), 1); if (k === 'heart') { fy = 110; fx = 110 - p * 60; } else fy = 110 - 57 + p * 114;
     } else if (t >= 5.5) {
       label = 'Done'; down = false;
       const sp = k === 'heart' ? { kind: 'heart', size: 0.56 } : k === 'tulip' ? { kind: 'tulip', size: 0.55, layers: 3 } : { kind: 'rosetta', size: 0.42, leaves: 11 };
-      artPaint(x, g, Object.assign({ cx: 0, cy: 0, pull: true }, sp), clamp((t - 5.5) / 0.4, 0, 1));
+      artPaint(x, g, Object.assign({ cx: 0, cy: 0, pull: true, rot: k === 'heart' ? Math.PI / 2 : 0 }, sp), clamp((t - 5.5) / 0.4, 0, 1));
     }
     x.restore();
     if (down && t < 5.5) { x.fillStyle = 'rgba(42,163,146,0.95)'; x.beginPath(); x.arc(fx, fy, 9, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke(); }
@@ -2164,7 +2189,7 @@ function artScore(a) {
   if (k === 'heart' && a.hold < 0.25) return sunk('You never held the close pour, so no white showed. Press and hold in the middle after the base.');
   if (k === 'tulip' && !a.hits) return sunk('No dots pressed, so no white showed. Press each dot as it glows.');
   if (k === 'rosetta' && a.leaves < 2) return sunk('No side-to-side swipes, so no leaves formed. Hold and swipe left and right.');
-  let size = 0.45, layers = 0, leaves = 0, rot = 0, lop = 0, cx = 0;
+  let size = 0.45, layers = 0, leaves = 0, rot = 0, lop = 0, cx = 0, bonus0 = 0;
   const br = a.baseRel == null ? 0.5 : a.baseRel;
   if (br < ART_BASE[0] - 0.06) flaws.push([0.88, 'The base was thin, so the art came out small. Let go in the green zone.']);
   if (br > ART_BASE[1] + 0.06) flaws.push([0.88, 'The base was too full, so the art had little room. Let go a bit sooner.']);
@@ -2173,14 +2198,22 @@ function artScore(a) {
   if (k === 'tulip') { layers = a.hits; size = 0.55 * bs; if (layers < 3) flaws.push([layers === 2 ? 0.8 : 0.6, `Only ${layers} layer${layers > 1 ? 's' : ''}: press all three dots as they glow.`]); }
   if (k === 'rosetta') { leaves = Math.min(12, a.leaves); size = 0.42 * bs; if (leaves < 6) flaws.push([0.55 + 0.05 * leaves, `Only ${leaves} leaves: keep swiping side to side while the guide moves up.`]); }
   const P = a.pullRes, pull = !!(P && P.ok);
-  if (!pull) flaws.push([0.55, k === 'rosetta' ? 'No pull-through, so the leaves never joined. Swipe down along the arrow at the end.' : 'No pull-through, so it stayed a round blob. Swipe down along the arrow at the end.']);
-  else {
+  const side = k === 'heart' ? Math.PI / 2 : 0;          // the heart is drawn sideways, point to the left
+  rot = side;
+  if (!pull) flaws.push([0.55, k === 'rosetta' ? 'No pull-through, so the leaves never joined. Swipe down along the arrow at the end.' : k === 'heart' ? 'No drag to the left, so it stayed a round blob. Keep holding and drag left at the end.' : 'No pull-through, so it stayed a round blob. Swipe down along the arrow at the end.']);
+  else if (k === 'heart') {
+    const deg = Math.abs(P.ang) * 180 / Math.PI;
+    if (deg > 35) { rot = side - P.ang * 0.5; lop = clamp((deg - 35) / 40, 0.1, 0.3); flaws.push([0.88, 'Your drag went off at a slant, so the heart came out lopsided. Drag straight to the left.']); }
+    else if (Math.abs(P.off) > 0.35) { lop = 0.15; flaws.push([0.9, 'Your drag missed the middle, so one side is bigger. Drag left through the centre.']); }
+    if (P.len < 0.25) flaws.push([0.94, 'Short drag: pull a little further to the left.']);
+    if (P.levelled) bonus0 += 0.04;
+  } else {
     const deg = Math.abs(P.ang) * 180 / Math.PI;
     if (deg > 22) { rot = P.ang * 0.6; lop = clamp((deg - 22) / 40, 0.1, 0.35); flaws.push([0.85, `Your swipe went off at an angle, so the ${LATTE_ART[k].name.toLowerCase()} came out lopsided. Follow the arrow straight down.`]); }
     else if (Math.abs(P.off) > 0.28) { lop = clamp((Math.abs(P.off) - 0.28) / 0.4 + 0.1, 0.1, 0.3); flaws.push([0.88, 'Your swipe missed the middle, so one side is bigger. Swipe right down the arrow.']); }
     if (P.len < 0.5) flaws.push([0.92, 'Short pull: swipe the whole length of the arrow.']);
   }
-  let bonus = (a.knocks > 0 ? 0.02 : 0) + tier('pitcher') * 0.02;
+  let bonus = bonus0 + (a.knocks > 0 ? 0.02 : 0) + tier('pitcher') * 0.02;
   if (a.sensor && a.tiltT > 1) { const fr = a.tiltGood / a.tiltT; bonus += 0.04 * fr; if (!easy && fr < 0.25) { cx = 0.08; flaws.push([0.94, 'Tip the cup a little toward your pouring hand for a cleaner shape.']); } }
   let score = 1; for (const f of flaws) score *= f[0];
   score = clamp(score + bonus, 0.1, 1);
@@ -2388,6 +2421,6 @@ function artCalCam(st) {
 }
 { const b = $('artCalMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtCalibration(null); }; }
 { const b = $('artPracMenu'); if (b) b.onclick = () => { $('drawer').hidden = true; openArtPractice(); }; }
-Object.assign(window.__bc, { artPaint, artLive, artPull, artPhase, artLearn, artTrack, artOrientTick, artHold, openArt, openArtPractice, artCamDetect, artCamRead, artCam, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artKnock, artSensor, openArtCalibration });
+Object.assign(window.__bc, { artDraw, artPaint, artLive, artPull, artPhase, artLearn, artTrack, artOrientTick, artHold, openArt, openArtPractice, artCamDetect, artCamRead, artCam, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 }
