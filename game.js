@@ -1983,7 +1983,7 @@ function artDraw() {
   x.fillStyle = '#efe6d6'; x.beginPath(); x.arc(g.cx, g.cy, g.R * 1.32, 0, 7); x.fill();
   x.fillStyle = '#fbf8f2'; x.beginPath(); x.arc(g.cx, g.cy, g.R * 1.1, 0, 7); x.fill();
   x.strokeStyle = '#d9cfbf'; x.lineWidth = g.R * 0.03; x.stroke();
-  x.fillStyle = '#fbf8f2'; x.beginPath(); x.ellipse(g.cx + g.R * 1.22, g.cy, g.R * 0.16, g.R * 0.3, 0, 0, 7); x.fill(); x.stroke();
+  x.fillStyle = '#fbf8f2'; x.beginPath(); x.ellipse(g.cx - g.R * 1.22, g.cy, g.R * 0.16, g.R * 0.3, 0, 0, 7); x.fill(); x.stroke();
   // the drink surface: crema, then the milk shapes you have poured so far (or the final art)
   const lvl = 0.55 + a.fill * 0.45, sr = g.R * (0.78 + lvl * 0.22);
   x.save(); x.beginPath(); x.arc(g.cx, g.cy, sr, 0, 7); x.clip();
@@ -2005,6 +2005,13 @@ function artDraw() {
     x.globalAlpha = 0.5; x.imageSmoothingEnabled = true; x.drawImage(a.ghostCv, g.cx - g.R, g.cy - g.R, g.R * 2, g.R * 2); x.globalAlpha = 1; }
   if (a.settle > 0) { x.strokeStyle = `rgba(255,255,255,${a.settle * 0.5})`; x.lineWidth = 3; x.beginPath(); x.arc(g.cx, g.cy, sr * (1 - a.settle * 0.3), 0, 7); x.stroke(); }
   x.restore();
+  if (a.ph === 'base' && !a.final) {                          // where to let go of the base, under the cup
+    const R = g.R, yb = g.cy + R * 1.45, bw = R * 1.6, bx = g.cx - bw / 2, bh = R * 0.09;
+    x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(bx, yb, bw, bh);
+    x.fillStyle = '#3fd0a0'; x.fillRect(bx + bw * ART_BASE[0] / 0.8, yb, bw * (ART_BASE[1] - ART_BASE[0]) / 0.8, bh);
+    x.fillStyle = '#fff'; x.fillRect(bx + bw * a.fill / 0.8 - 3, yb - bh * 0.5, 6, bh * 2);
+    x.font = `${Math.round(R * 0.11)}px sans-serif`; x.textAlign = 'center'; x.fillStyle = '#fff6e6'; x.fillText('Let go in the green zone', g.cx, yb + bh * 2.6); x.textAlign = 'start';
+  }
   // the pitcher: spout at the "nail tip", hand below
   if (a.px != null && !a.final) {
     const sx = a.px, sy = a.py, k = g.R / 150, hi = a.ph === 'base' || a.high, lift = a.pour ? (hi ? 1.35 : 0.85) : 1.1;
@@ -2091,11 +2098,6 @@ function artLive(x, g, a) {
     x.setLineDash([]); x.strokeStyle = '#fff'; x.lineWidth = R * 0.03; x.beginPath(); x.moveTo(g.cx - R * 0.3, y); x.lineTo(g.cx + R * 0.3, y); x.stroke();
     x.fillStyle = '#fff'; for (const s of [-1, 1]) { x.beginPath(); x.moveTo(g.cx + s * R * 0.36, y); x.lineTo(g.cx + s * R * 0.3, y - R * 0.05); x.lineTo(g.cx + s * R * 0.3, y + R * 0.05); x.fill(); }
   }
-  if (a.ph === 'base') {                                    // where to let go
-    const yb = g.cy + R * 0.95; x.fillStyle = 'rgba(255,255,255,0.15)'; x.fillRect(g.cx - R * 0.6, yb, R * 1.2, R * 0.06);
-    x.fillStyle = '#3fd0a0'; x.fillRect(g.cx - R * 0.6 + R * 1.2 * ART_BASE[0] / 0.8, yb, R * 1.2 * (ART_BASE[1] - ART_BASE[0]) / 0.8, R * 0.06);
-    x.fillStyle = '#fff'; x.fillRect(g.cx - R * 0.6 + R * 1.2 * a.fill / 0.8 - 2, yb - R * 0.03, 4, R * 0.12);
-  }
   if (a.ph === 'pull' || (a.ph === 'draw' && a.target === 'heart' && a.hold >= 1)) {   // a glowing arrow to follow
     const gl = 0.55 + 0.4 * Math.sin(t * 6), c = `rgba(120,240,200,${gl})`; x.strokeStyle = c; x.fillStyle = c; x.lineWidth = R * 0.05;
     x.save(); x.translate(g.cx, g.cy); if (a.target === 'heart') x.rotate(Math.PI / 2);
@@ -2177,7 +2179,8 @@ function artTemplate(k) {
   const N = ART_N, m = new Uint8Array(N * N);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const u = (x / (N - 1)) * 2 - 1, v = (y / (N - 1)) * 2 - 1; let on = false;
-    if (k === 'heart') { const X = u / 0.58, Y = -(v - 0.08) / 0.58; on = Math.pow(X * X + Y * Y - 1, 3) - X * X * Y * Y * Y <= 0; }
+    if (k === 'heart') { const X = v / 0.58, Y = -(-u - 0.08) / 0.58;   // sideways, tip to the left
+      on = Math.pow(X * X + Y * Y - 1, 3) - X * X * Y * Y * Y <= 0; }
     else if (k === 'tulip') {
       const e = (cy, rx, ry) => (u * u) / (rx * rx) + ((v - cy) * (v - cy)) / (ry * ry) <= 1;
       on = e(-0.38, 0.22, 0.17) || (e(-0.02, 0.4, 0.17) && !e(-0.12, 0.3, 0.12)) || (e(0.34, 0.5, 0.18) && !e(0.24, 0.38, 0.13)) || (Math.abs(u) < 0.04 && v > -0.5 && v < 0.6);
