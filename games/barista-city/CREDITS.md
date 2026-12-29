@@ -9,6 +9,8 @@ All sounds in `audio/` are real recordings that are free to use in a game.
 | `cup1-4`, `glass1-2`, `doorclose`, `knock`, `clank`, `click`, `water`, `pour`, `steam`, `grind`, `pump` | lavender CC0 sound packs (100 CC0 SFX, 30 CC0 SFX loops, 40 CC0 water SFX) | CC0 1.0 |
 | `door`, `ding`, `coin`, `coins` | Wyzowl SFX kit | CC0 1.0 |
 | `register`, `chime`, `tap`, `clap` | Soundza soundkit | CC0 1.0 |
+| `citymusic.mp3` (menu music outside the café) | Ben Burnes, "BB_2HTC Samples Vol 4" loops "Super Chill", "I Love This Loop", "Chill Piano", "Cafe Sunset (Bloop Loop)", "Warm Breeze" and "Chillout Loop", joined into one calm playlist | CC0 1.0 |
+| `jingle`, `fanfare`, `unlock`, `coinpour`, `popper`, `pop`, `swoosh`, `mission` | Soundza SoundKit and the Wyzowl SFX kit | CC0 1.0 |
 
 Collected through the free-sfx-library catalog (github.com/Robj1925/free-sfx-library), which records the license of every pack.
 Thank you to everyone who shares their recordings.

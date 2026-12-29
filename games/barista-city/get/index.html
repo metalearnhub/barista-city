@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.2.1</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.3</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -104,11 +104,12 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
       <li><b>19 real café drinks</b> with their true recipes, from espresso to Spanish latte and affogato.</li>
       <li><b>Latte art you pour yourself:</b> heart, tulip and rosetta, with phone tilt on phones.</li>
       <li><b>A busy café rush:</b> guests queue, wait and tip, and your star rating follows your service.</li>
+      <li><b>A guided barista journey:</b> 13 stages of missions you can always see, with coin rewards, stage chests and a look at what each stage unlocks.</li>
       <li><b>Quests, levels and premium upgrades:</b> shiny machines, grinders and tools to collect, with a goal to reach and endless play after it.</li>
       <li><b>Three ways to play:</b> Easy shows every step, Barista gives hints, Pro gives none.</li>
-      <li><b>Real café sounds:</b> jazz, cups, chatter, the grinder, steam and the service bell.</li>
+      <li><b>Real café sounds:</b> jazz, cups, chatter, the grinder, steam and the service bell, with calm café music outside.</li>
       <li><b>Brag and challenge:</b> share a card of your rank, stats and best latte art, and dare friends to beat it.</li>
-      <li><b>Pause any time.</b> The game saves your shift when you leave.</li>
+      <li><b>Pause or end a shift any time.</b> The game saves your shift when you leave.</li>
       <li><b>Works offline</b> once it's installed as an app.</li>
     </ul>
     <p class="small">Open to everyone and best for coffee lovers, home brewers and baristas.</p>
@@ -146,6 +147,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.3 <span class="small">December 29, 2026</span></h3>
+    <ul><li>Barista journey: a guided path of 13 stages with missions you can always see. Finish missions to collect coin rewards and open stage chests, and see what each stage unlocks before you reach it. Open the map from the home screen or the menu.</li><li>Older saves start at the stage that fits their level and get a catch-up chest.</li><li>End shift: pause any time and end the shift early. You keep what you earned, but an early end gets no S bonus or clean-shift credit.</li><li>A new home screen outside the café, with your next missions, Daily quests and the Open button.</li><li>Calm café music outside the café, and new sounds for missions, rewards and chests.</li><li>Optional reminders: after your first mission reward the game can ask to send you one reminder after a day away. Turn it off anytime in Settings.</li></ul>
     <h3>Beta 1.2.1 <span class="small">December 28, 2026</span></h3>
     <ul><li>The game link now opens the download page first for new players. Installed apps, download links and players with progress go straight to the game.</li></ul>
     <h3>Beta 1.2 <span class="small">December 28, 2026</span></h3>
@@ -163,6 +166,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
     <h2>Privacy note</h2>
     <p><b>What we collect when you agree:</b> your IP address, the approximate city and country we look up from it, your device details (browser and model as your browser reports them, screen size, language and time zone), and the time you agreed and opened your link. Your email only if you ask for update emails. Your answers only if you send the survey or feedback in the game.</p>
     <p><b>Gameplay stats, only if you turn them on:</b> inside the game you can choose to share your play stats (level, coins, drinks, scores, latte art, shift results, game settings, your Brag card name, device type, language and approximate city and country). They are tied to a random player id, not your email. Turning the switch off in Settings deletes them.</p>
+    <p><b>Reminders, only if you turn them on:</b> if you allow reminders in the game, we keep your browser's push address, your time zone, a random player id, when you last played and a short note on your next mission or reward, so we can send you one reminder after a day away, between 9 AM and 8 PM your time. Turning reminders off in Settings deletes this.</p>
     <p><b>Why:</b> research and development of Barista City: to fit it to the devices, languages and barista styles people really use, to keep each download link to one device, and to plan future features.</p>
     <p><b>Who sees it:</b> only the developer. It's stored in a private database (Supabase), and city and country are looked up from your IP address with ipwho.is. Nothing is sold or used for ads.</p>
     <p><b>How long:</b> download records are deleted after 12 months. Update emails stay until you ask us to stop.</p>
@@ -183,7 +187,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </div></div>
 
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.2.1';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.3';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
