@@ -48,6 +48,17 @@ const newDrink = () => ({ cup: null, layers: [], shot: null, water: 0, waterBefo
 const active = () => G.guests.find(g => g.id === G.activeId && g.state !== 'leaving') || null;
 const capacity = () => 3 + tier('counter');
 const groupCount = () => [1, 2, 2, 3][tier('machine')];
+// Espresso machine tiers (Dev build 82, his ask): speed you can feel, steadier milk and shots on better machines,
+// smart group screens on the top tier (shown on Easy and Barista; Pro can switch them off in Settings).
+// steam/brew = seconds; foam = foam spread (± % points); temp = milk temperature spread (± °C), th = how much each
+// thermometer tier narrows it; shot = shot yield/time spread multiplier (the scale sets the base); q = shot quality bonus.
+// Build 83 (his ask: new things go only to players with an invite): the new machines ride on the early-access grant
+// (featOn('farms')); every other player keeps the old machine values (MACH_OLD), exactly as before.
+const MACH = { steam: [7, 5.8, 4.8, 4], brew: [9.5, 8.2, 7, 6], foam: [4.2, 3.2, 2.2, 1.2], temp: [5, 4, 3, 2], th: [1, 0.5, 0.2], shot: [1.25, 1, 0.8, 0.6], q: [0, 0.03, 0.06, 0.09] };
+const MACH_OLD = { steam: [7, 6, 5.5, 5], brew: [9.5, 8.5, 8, 7.5], foam: [2, 2, 2, 2], temp: [4, 4, 4, 4], th: [1, 0.5, 0.25], shot: [1, 1, 1, 1], q: [0, 0.03, 0.06, 0.09] };
+const machNew = () => featOn('farms');
+const mach = k => (machNew() ? MACH : MACH_OLD)[k][k === 'th' ? tier('thermo') : tier('machine')];
+const smartScreens = () => machNew() && tier('machine') === 3 && (mode() !== 'pro' || S.settings.smartScreen !== false);
 const wandCount = () => tier('machine') >= 1 || tier('pitcher') >= 2 ? 2 : 1;
 
 function toast(msg, cls = '') {
@@ -63,7 +74,7 @@ function volume(d) { return d.layers.reduce((a, l) => a + l.ml, 0) + (d.milk && 
 const BC_FEATK = 'barista-city-feat-v1', BC_UNLOCKK = 'barista-city-unlock', BC_FEATDEV = 'barista-city-feat-dev';
 const BC_FEATS = {
   farms: { name: 'Farm partners & bean calibration', short: 'Farm partners',
-    pts: ['Partner with three Philippine coffee farms and read their letters', 'Keep a bean pantry, buy bags at your Farm stall and earn origin tips', 'Dial in each new bag in 3 test shots: grind, dose, yield and taste', 'Earn bean certificates and two new Journey stages'] } };
+    pts: ['Partner with three Philippine coffee farms and read their letters', 'Keep a bean pantry, buy bags at your Farm stall and earn origin tips', 'Dial in each new bag in 3 test shots: grind, dose, yield and taste', 'Earn bean certificates and two new Journey stages', 'Faster espresso machines with steadier milk, and smart drip-tray screens on the Brevora Tre'] } };
 let BC_FEAT = {};
 try { BC_FEAT = JSON.parse(localStorage.getItem(BC_FEATK) || '{}') || {}; } catch (e) { BC_FEAT = {}; }
 // Dev only: ?feat=all turns every feature on for testing on this device, ?feat=off turns that back off.
@@ -473,7 +484,7 @@ function evaluate(g, drink) {
     const ys = bandScore(sh.yield, T.yield, 6), ts = bandScore(sh.time, T.time, 8);
     const ds = Math.abs(sh.dose - 18) <= 0.5 ? 1 : 0.8, dis = sh.dist >= 0.9 ? 1 : 0.6 + sh.dist * 0.4, tps = inRange(sh.tamp, [13, 17]) ? 1 : 0.8;
     let sc = ys * 0.35 + ts * 0.3 + ds * 0.15 + tps * 0.1 + dis * 0.1 - (sh.channel ? 0.12 : 0);
-    sc *= 1 + [0, 0.03, 0.06, 0.09][tier('machine')] + (tier('portafilter') ? 0.03 : 0);
+    sc *= 1 + mach('q') + (tier('portafilter') ? 0.03 : 0);
     const notes = [];
     if (!inRange(sh.yield, T.yield)) notes.push(`${fmt1(sh.yield)} g out, aim ${T.yield.join('–')} g (a better scale helps)`);
     if (sh.channel) notes.push('channeling: a WDT tool or distributor levels the bed');
@@ -714,6 +725,26 @@ function pmTamper(x, ty) {
 function pmScale(x, g) {
   const t = tier('scale');
   return `<rect x="${x - 20}" y="${TRAY_Y - 3}" width="40" height="7" rx="2" fill="${t === 2 ? 'url(#pmChromeV)' : 'url(#pmOnyxS)'}"/>${t === 2 ? `<ellipse cx="${x}" cy="${TRAY_Y + 10}" rx="22" ry="8" fill="url(#pmGlowT)"/>` : ''}<rect x="${x - 16}" y="${TRAY_Y + 4}" width="32" height="11" rx="2" fill="#0d1f1c" stroke="${t === 2 ? '#5be3c7' : '#2b2b2e'}" stroke-width=".8"/><text x="${x}" y="${TRAY_Y + 12.5}" text-anchor="middle" font-size="8.5" font-weight="800" fill="${t === 2 ? '#5be3c7' : '#fbf6ec'}">${g.toFixed(1)}g</text>${t === 2 ? pmGlint(x + 18, TRAY_Y - 4, x / 50, .8) : ''}`;
+}
+
+// ---------- Brevora Tre smart group screen (Dev build 82, his ask) ----------
+// The drip tray under each group weighs what sits on it, like real high-end machines and bar scales:
+// top line = the cup on the tray (none, empty or full), big line = the shot pulling now or the last shot from this group
+// (weight and time, teal when it landed in the target, amber when it missed).
+function pmGroupScreen(x, i) {
+  const p = pfAt({ k: 'group', i }), c = cupAt('tray', i), j = p && p.job && p.job.k === 'brew' ? p.job : null, last = (W.grpShot || [])[i];
+  const ready = p && p.st === 'tamped' && !p.job;
+  let top, tc = '#9fb3ae', big, bc = '#5be3c7';
+  if (!c) { top = 'NO CUP'; tc = ready ? '#ffb547' : '#9fb3ae'; }
+  else if (volume(c.drink) < 1) top = 'CUP EMPTY';
+  else top = `CUP ${Math.round(volume(c.drink))}ml`;
+  if (j) { big = `${j.layer.ml.toFixed(1)}g ${Math.floor(j.t * (SHOTS[j.shot].time[0] + SHOTS[j.shot].time[1]) / 2 / j.dur)}s`; bc = '#fbf6ec'; }
+  else if (last) { big = `${Math.round(last.y)}g ${Math.round(last.tm)}s`; bc = last.ok ? '#5be3c7' : '#ffb547'; }
+  else { big = ready ? 'READY' : '--'; bc = ready ? '#5be3c7' : '#6f827d'; }
+  const w = groupCount() === 3 ? 42 : 50, y = TRAY_Y + 3;
+  return `<g pointer-events="none"><rect x="${x - w / 2 - 1.5}" y="${y - 1.5}" width="${w + 3}" height="25" rx="4" fill="url(#pmChromeV)"/><rect x="${x - w / 2}" y="${y}" width="${w}" height="22" rx="3" fill="#0b1a18"/>` +
+    `<text x="${x}" y="${y + 8}" text-anchor="middle" font-size="6.4" font-weight="800" letter-spacing=".3" fill="${tc}">${top}</text>` +
+    `<text x="${x}" y="${y + 18.5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="${bc}">${big}</text>${last && last.ok && !j ? pmGlint(x + w / 2 - 2, y + 1, i * 0.7, .7) : ''}</g>`;
 }
 
 // ---------- the counter's premium edge (tiers 1+) and the wall pieces ----------
@@ -974,6 +1005,10 @@ const GA_LOOK = {
   pastry: [['No pastries', ['No bonus']], ['Forno case', ['+2 coins a guest']]],
   sign: [['Chalk board', ['No bonus']], ['Neon sign', ['+20% guests']]]
 };
+// the upgraded machines (early access, build 83): speed and quality on every card
+const GA_MACH_NEW = [['Brevora Uno', ['1 group', 'Steam 7 s', 'Shot 9.5 s']], ['Brevora Duetto', ['2 groups', 'Steam 5.8 s', 'Shot 8.2 s', 'Steadier milk', '+3% shots']], ['Brevora Leva', ['Lever pulls', 'Steam 4.8 s', 'Shot 7 s', 'Steadier still', '+6% shots']], ['Brevora Tre', ['3 groups', 'Steam 4 s', 'Shot 6 s', 'Smart screens', 'Most consistent', '+9% shots']]];
+const gaL = id => id === 'machine' && machNew() ? GA_MACH_NEW : GA_LOOK[id];
+const tierText = (id, k) => { const t = GEAR_BY[id].tiers[k]; return id === 'machine' && machNew() && t.textNew ? t.textNew : t.text; };
 // the drawing of one tier, with the shine class for upgraded and top tiers
 function gaPic(id, t, big) {
   const g = GEAR_BY[id], p = t / (g.tiers.length - 1), sh = t === 0 ? 0 : p >= 1 ? 2 : p >= 0.5 ? 1 : 0;
@@ -1023,7 +1058,7 @@ const W = { pfs: [], cups: [], pits: [], sel: null, nid: 1 };
 function resetWorld() {
   stopAllJobs(); if (typeof closeMachine === 'function' && machOpen) closeMachine();
   W.pfs = groupXs().map((x, i) => ({ id: 'p' + i, loc: { k: 'group', i }, st: 'empty', job: null, prep: null }));
-  W.cups = []; W.sel = null; picked = null;
+  W.cups = []; W.sel = null; picked = null; W.grpShot = [];
   W.pits = Array.from({ length: pitcherCount() }, (_, i) => ({ id: 'm' + i, loc: { k: 'rest', i }, milk: null, job: null }));
 }
 const cupById = id => W.cups.find(c => c.id === id);
@@ -1197,7 +1232,8 @@ function liveScene() {
   const dragging = drag && drag.moved ? drag.it : null, holding = dragging || (picked && picked.it), hide = id => dragging === id;
   let s = '';
   // scale on the drip tray (barista scale, smart scale)
-  if (tier('scale')) groupXs().forEach((x, i) => {
+  if (smartScreens()) groupXs().forEach((x, i) => { s += pmGroupScreen(x, i); });
+  else if (tier('scale')) groupXs().forEach((x, i) => {
     const p = pfAt({ k: 'group', i }), c = cupAt('tray', i), g = p && p.job && p.job.k === 'brew' ? p.job.layer.ml : c && c.drink.shot ? c.drink.shot.yield : 0;
     s += pmScale(x, g);
   });
@@ -1591,7 +1627,7 @@ function startBrew(i) {
   const c = cupAt('tray', i);
   if (!c) { toast('Slide a cup under the group first'); return; }
   const o = orderOf(c), sh = (o && o.spec.shot) || 'double';
-  p.job = { k: 'brew', t: 0, dur: [9.5, 8.5, 8, 7.5][tier('machine')] * (sh === 'lungo' ? 1.3 : sh === 'ristretto' ? 0.7 : 1), cup: c.id, shot: sh, h: SFX.loop('brew') };
+  p.job = { k: 'brew', t: 0, dur: mach('brew') * (sh === 'lungo' ? 1.3 : sh === 'ristretto' ? 0.7 : 1), cup: c.id, shot: sh, h: SFX.loop('brew') };
   SFX.play('lock');
   p.job.layer = { k: 'shot', ml: 0, color: c.drink.milk ? '#6b3d20' : '#3b2014' };
   c.drink.layers.push(p.job.layer);
@@ -1600,7 +1636,7 @@ function startSteam(p) {
   if (!p.milk || p.milk.steamed || p.job) return;
   const go = foam => {
     const ml = p.milk.ml;
-    p.job = { k: 'steam', t: 0, dur: [7, 6, 5.5, 5][tier('machine')], foam, temp: 60, h: SFX.loop('steam') };
+    p.job = { k: 'steam', t: 0, dur: mach('steam'), foam, temp: 60, h: SFX.loop('steam') };
     p.job.h.set({ mode: 'stretch', temp: 10 });
   };
   if (autoMachines() || mode() === 'barista' && false) { go(foamTarget()); return; }
@@ -1665,13 +1701,14 @@ function tickJobs(dt) {
     if (j.k === 'dist') { (p.prep = p.prep || { dose: 18 }).distDone = true; addFloat(TAMP[0], TAMP[1] - 70, tier('dist') === 2 ? 'Level bed' : 'WDT: no clumps', '#7fe0cf', 12); SFX.play('tap'); }
     if (j.k === 'tamp') { p.st = 'tamped'; Object.assign(p.prep = p.prep || { dose: 18 }, { dist: [0.86, 0.95, 1][p.prep && p.prep.distDone ? tier('dist') : 0] + rnd(-0.05, 0.04), tamp: tier('tamper') ? 15 : rnd(12.5, 17.5) }); SFX.play('knock'); const tags = [tier('tamper') ? '15 kg' : ''].filter(Boolean); if (tags.length) addFloat(TAMP[0], TAMP[1] - 70, tags.join(' · '), '#7fe0cf', 12); }
     if (j.k === 'brew') {
-      const c = cupById(j.cup), T = SHOTS[j.shot], v = [2.2, 1.2, 0.5][tier('scale')], pr = p.prep || { dose: 18, dist: 0.9, tamp: 15 };
+      const c = cupById(j.cup), T = SHOTS[j.shot], v = [2.2, 1.2, 0.5][tier('scale')] * mach('shot'), pr = p.prep || { dose: 18, dist: 0.9, tamp: 15 };
       const channel = pr.dist < 0.83 && Math.random() < 0.5;
       const y = (T.yield[0] + T.yield[1]) / 2 + rnd(-1, 1) * v, tm = (T.time[0] + T.time[1]) / 2 + rnd(-1, 1) * v * 1.5 - (channel ? 4 : 0);
       c.drink.shot = { yield: y, time: tm, dose: pr.dose, tamp: pr.tamp, dist: pr.dist, channel }; j.layer.ml = y;
       c.drink.shotAt = G.t; if (c.drink.milk) c.drink.shotAfterMilk = true;
       p.st = 'used'; SFX.play('click');
-      { const [bx] = pfPos(p), tg = channel ? 'Channeled shot' : tier('scale') === 2 ? `Auto-stop ${y.toFixed(0)} g` : tier('scale') ? `${y.toFixed(0)} g in ${tm.toFixed(0)} s` : tier('portafilter') ? 'Even extraction' : ''; if (tg) addFloat(bx, TRAY_Y - 60, tg, channel ? '#e2564a' : '#7fe0cf', 11); }
+      (W.grpShot = W.grpShot || [])[p.loc.i] = { y, tm, ok: inRange(y, T.yield) && inRange(tm, T.time) && !channel };
+      { const [bx] = pfPos(p), tg = channel ? 'Channeled shot' : tier('scale') === 2 ? `Auto-stop ${y.toFixed(0)} g` : tier('scale') ? `${y.toFixed(0)} g in ${tm.toFixed(0)} s` : tier('portafilter') ? 'Even extraction' : ''; if (tg && !smartScreens()) addFloat(bx, TRAY_Y - 60, tg, channel ? '#e2564a' : '#7fe0cf', 11); }
     }
   }
   for (const p of W.pits) {
@@ -1679,8 +1716,8 @@ function tickJobs(dt) {
     if (j.k === 'steam' && j.h) j.h.set({ mode: j.t / j.dur < 0.4 ? 'stretch' : 'texture', temp: 10 + j.t / j.dur * 52 });
     if (j.t < j.dur) continue;
     if (j.h) j.h.stop(); changed = true;
-    if (j.k === 'steam') { const F = FOAMS[j.foam].range, tv = [4, 2, 1][tier('thermo')], m = p.milk;
-      p.job = null; p.milk = { type: m.type, ml: m.ml, foam: (F[0] + F[1]) / 2 + rnd(-1, 1) * 2 * (MILKS[m.type].foamy || 1), temp: 60 + rnd(-1, 1) * tv, steamed: true, cold: false, at: G.t, foamKind: j.foam }; SFX.play('click'); if (tier('thermo')) { const [px, py] = pitPos(p); addFloat(px, py - 60, (tier('thermo') === 2 ? 'Auto-stop ' : '') + Math.round(p.milk.temp) + '°C', '#7fe0cf', 11); } }
+    if (j.k === 'steam') { const F = FOAMS[j.foam].range, tv = mach('temp') * mach('th'), m = p.milk;
+      p.job = null; p.milk = { type: m.type, ml: m.ml, foam: (F[0] + F[1]) / 2 + rnd(-1, 1) * mach('foam') * (MILKS[m.type].foamy || 1), temp: 60 + rnd(-1, 1) * tv, steamed: true, cold: false, at: G.t, foamKind: j.foam }; SFX.play('click'); if (tier('thermo')) { const [px, py] = pitPos(p); addFloat(px, py - 60, (tier('thermo') === 2 ? 'Auto-stop ' : '') + Math.round(p.milk.temp) + '°C', '#7fe0cf', 11); } }
     else if (j.k === 'pour') { finishPour(p); p.job = null; const back = [...Array(pitcherCount()).keys()].find(i => !pitAt('rest', i)); if (p.loc.k === 'wand' && back != null) p.loc = { k: 'rest', i: back }; }
   }
   for (const c of W.cups) {
@@ -2943,7 +2980,7 @@ function technique() {
   return `<div class="list">${T.map(([h, p]) => `<div class="card"><b>${h}</b><div class="sub" style="color:var(--cream2)">${p}</div></div>`).join('')}</div>`;
 }
 function gearGuide() {
-  return `<div class="list">${GEAR.filter(g => g.group !== 'Café').map(g => `<div class="card"><b>${g.name}</b><div class="sub">${g.tiers.map((t, i) => `${i <= tier(g.id) ? '✓' : '·'} <b style="font-size:14px">${t.name}</b>: ${t.text}`).join('<br>')}</div></div>`).join('')}</div>`;
+  return `<div class="list">${GEAR.filter(g => g.group !== 'Café').map(g => `<div class="card"><b>${g.name}</b><div class="sub">${g.tiers.map((t, i) => `${i <= tier(g.id) ? '✓' : '·'} <b style="font-size:14px">${t.name}</b>: ${tierText(g.id, i)}`).join('<br>')}</div></div>`).join('')}</div>`;
 }
 let shopTab = 'Espresso';
 function openShop() {
@@ -2953,10 +2990,10 @@ function openShop() {
   openSheet(`<h2>Upgrades</h2><p class="note">You have <b style="color:var(--gold)">${S.coins}</b> coins.</p>
     <div class="tabs">${groups.map(g => `<button data-sg="${g}" class="${g === shopTab ? 'on' : ''}">${g}</button>`).join('')}</div>
     <div class="list">${GEAR.filter(g => g.group === shopTab).map(g => { const t = tier(g.id), cur = g.tiers[t], nx = g.tiers[t + 1];
-      const L = GA_LOOK[g.id], show = nx ? t + 1 : t;
+      const L = gaL(g.id), show = nx ? t + 1 : t;
       return `<div class="card gaCard"><button class="gaThumb" data-look="${g.id}" aria-label="See ${L[show][0]} big">${gaPic(g.id, show)}<span class="gaZoom">${nx ? 'Next' : 'Yours'} · tap to see</span></button>
         <div class="gaInfo"><b>${g.name}</b>${nx ? `<button class="buy" data-buy="${g.id}" ${S.coins < nx.cost ? 'disabled' : ''}>${nx.cost} coins</button>` : '<span class="pill">Maxed</span>'}
-        <div class="sub">Now: <b style="color:var(--cream)">${L[t][0]}</b> · ${cur.name}${cur.text ? '. ' + cur.text : ''}${nx ? `<br>Next: <b style="color:var(--cream)">${L[t + 1][0]}</b> · ${nx.name}. ${nx.text}` : ''}</div></div></div>`; }).join('')}</div>`, false);
+        <div class="sub">Now: <b style="color:var(--cream)">${L[t][0]}</b> · ${cur.name}${tierText(g.id, t) ? '. ' + tierText(g.id, t) : ''}${nx ? `<br>Next: <b style="color:var(--cream)">${L[t + 1][0]}</b> · ${nx.name}. ${tierText(g.id, t + 1)}` : ''}</div></div></div>`; }).join('')}</div>`, false);
   document.querySelectorAll('[data-look]').forEach(b => b.onclick = () => openGearLook(b.dataset.look));
   document.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { shopTab = b.dataset.sg; openShop(); });
   document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
@@ -2967,12 +3004,12 @@ function openShop() {
 }
 // one piece of gear, big: the next look (or yours when maxed), what it does and what you gain
 function openGearLook(id, show) {
-  const g = GEAR_BY[id], t = tier(id), n = g.tiers.length, k = show == null ? Math.min(t + 1, n - 1) : show, T = g.tiers[k], L = GA_LOOK[id];
+  const g = GEAR_BY[id], t = tier(id), n = g.tiers.length, k = show == null ? Math.min(t + 1, n - 1) : show, T = g.tiers[k], L = gaL(id);
   const own = k <= t, canBuy = k === t + 1 && S.coins >= T.cost;
   openSheet(`<div class="gaBig">${gaPic(id, k, true)}</div>
     <h2>${L[k][0]}</h2><p class="note">${g.name} · ${T.name} · look ${k + 1} of ${n}</p>
     <div class="gaTags">${T.cost ? `<span class="gaCost">${T.cost} coins</span>` : '<span class="gaCost start">Starter</span>'}${L[k][1].map(x => `<span class="gaTag">${x}</span>`).join('')}</div>
-    <p>${T.text}</p>
+    <p>${tierText(id, k)}</p>
     ${k > 0 ? `<p class="note">Before this: ${L[k - 1][0]} (${L[k - 1][1].join(', ')})</p>` : ''}
     <p class="note">${own ? (k === t ? 'You have this one.' : 'You already have a better one.') : k === t + 1 ? (canBuy ? 'You can buy this now.' : `You need ${T.cost - S.coins} more coins.`) : 'Buy the looks before it first.'}</p>
     <div class="gaDots">${g.tiers.map((_, j) => `<button data-gl="${j}" class="${j === k ? 'on' : ''}${j <= t ? ' own' : ''}" aria-label="Look ${j + 1}">${j + 1}</button>`).join('')}</div>
@@ -2985,6 +3022,7 @@ let resetArmed = false;
 function openSettings() {
   const st = S.settings;
   openSheet(`<h2>Settings</h2><h3>Difficulty</h3>${modePicker()}
+    ${machNew() && tier('machine') === 3 ? `<h3>Smart group screens</h3><div class="setrow wide"><span>Show each shot's weight and time, and the cup on the tray</span><input type="checkbox" id="smartOn" ${S.settings.smartScreen !== false ? 'checked' : ''} style="width:26px;height:26px"></div><p class="note">On your Brevora Tre. Easy and Barista always show them. On Pro you can turn them off to keep it a pure skill test.</p>` : ''}
     <h3>Sound</h3>
     <div class="setrow"><span>Music</span><input type="range" id="vMusic" min="0" max="1" step="0.05" value="${st.music}"></div>
     <div class="setrow"><span>Café sounds</span><input type="range" id="vAmb" min="0" max="1" step="0.05" value="${st.amb}"></div>
@@ -3003,6 +3041,7 @@ function openSettings() {
   $('shareStats').onchange = e => { bcSetShare(e.target.checked); toast(e.target.checked ? 'Thanks! Your stats will help tune the game.' : 'Stats sharing is off. What was sent is being deleted.'); };
   $('shareWhat').onclick = e => { e.preventDefault(); bcStatsNotice(openSettings); };
   $('expBtn').onclick = saveExportUI; $('impBtn').onclick = saveImportUI; featSettingsBind();
+  if ($('smartOn')) $('smartOn').onchange = e => { S.settings.smartScreen = e.target.checked; save(); if ($('dyn')) liveScene(); toast(e.target.checked ? 'Smart screens on.' : mode() === 'pro' ? 'Smart screens off. Trust your eyes.' : 'Smart screens off for Pro. Easy and Barista still show them.'); };
   bindModePicker(openSettings);
   const vol = (id, k) => $(id).oninput = e => { st[k] = +e.target.value; SFX.setVol(k, st[k]); save(); };
   vol('vMusic', 'music'); vol('vAmb', 'amb'); vol('vSfx', 'sfx');
@@ -3146,6 +3185,7 @@ function updatePauseBtn() { const b = $('pauseBtn'); if (b) b.hidden = !G.runnin
 })();
 if (restoreShift()) { closeSheet(); renderAll(); showPaused(true); }
 Object.assign(window.__bc, { pauseGame, resumeGame, saveShift, restoreShift, showPaused, endShiftEarly, jnCheck, jnClaim, jnOpenChest, jnCatchup, jnInit, openJourney, openStage, jnBoard, JN, jnCur, jnClaimable });
+Object.assign(window.__bc, { MACH, mach, smartScreens, pmGroupScreen });
 Object.assign(window.__bc, { bcSnap, featOn, featSet, featNudge, featNudgeDue, featNudgeSheet, featClaimUI, featCelebrate, featRefresh, openShop, openSettings, openHome, openPantry, openStall, openFarms, openCerts, openLetter, openBean, farmAccept, farmOnServe, farmShiftStart, farmSummary, farmHome, farmTrust, trustLvl, farmMastery, openCalibrate, calPull, calTarget, calMul, BEANS, FARMS, gramsOf, activeBean, freshOf });
 
 // =====================================================================
@@ -3697,7 +3737,7 @@ function artCalTilt(st) {
 Object.assign(window.__bc, { artDraw, artPaint, artLive, artPull, artPhase, artHold, openArt, openArtPractice, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artDemo, artIcon, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 // ---------------- About: public version, features, changelog, install, CSAT survey, update emails ----------------
-const BC_PUB_VER = 'Beta 1.4.1';   // the public (Beta) version name; bump when promoting
+const BC_PUB_VER = 'Beta 1.5';   // the public (Beta) version name; bump when promoting
 const BC_VERSION = (window.BC_ENV === 'dev') ? 'Dev build' : BC_PUB_VER;
 const BC_VER_FULL = () => BC_VERSION + (typeof BC_BUILD !== 'undefined' && BC_BUILD ? ' · build ' + BC_BUILD : '');
 const BC_API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc';
@@ -3715,6 +3755,7 @@ const BC_FEATURES = [
   ['Works offline as an app', 'Install it once and play without internet.'],
 ];
 const BC_CHANGES = [
+  ['Beta 1.5', 'December 29, 2026', ['Early access update: players with an invite also get faster espresso machines (steaming from 7 s down to 4 s and shots from 9.5 s down to 6 s across the tiers), steadier foam, milk temperature and shots on better machines, and smart drip-tray screens on the Brevora Tre that show the cup and each shot\u2019s weight and time. Pro players can turn the screens off in Settings.', 'Without an invite your game stays exactly as it was.']],
   ['Beta 1.4.1', 'December 29, 2026', ['In your first week, a small note tells you when an invite-only update is waiting. Tap See what\u2019s new to read what it adds and leave your email for an invite. It shows a few times at most and never during a shift.']],
   ['Beta 1.4', 'December 29, 2026', ['Early access: new features now come first to players who accept an email invite. Leave your email in Settings > Early access to get invites. Open the invite on the phone you play on and tap Get the update.', 'If you skip an invite, your game keeps working exactly as before.']],
   ['Beta 1.3', 'December 29, 2026', ['Barista journey: a guided path of 13 stages with missions you can always see. Finish missions to collect coin rewards and open stage chests, and see what each stage unlocks before you reach it. Open the map from the home screen or the menu.', 'Older saves start at the stage that fits their level and get a catch-up chest.', 'End shift: pause any time and end the shift early. You keep what you earned, but an early end gets no S bonus or clean-shift credit.', 'A new home screen outside the café, with your next missions, Daily quests and the Open button.', 'Calm café music outside the café, and new sounds for missions, rewards and chests.', 'Optional reminders: after your first mission reward the game can ask to send you one reminder after a day away. Turn it off anytime in Settings.']],
