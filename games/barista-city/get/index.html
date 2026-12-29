@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.6</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.6.1</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -121,7 +121,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
       <p>Barista City is free while it's in beta. To help shape it, this beta keeps a short record of where and on what it's played.</p>
       <label class="check"><input type="checkbox" id="agree">
         <span>I agree that my <b>city and country</b>, my <b>device</b> (phone or computer model, browser, screen size, language and time zone) and my <b>IP address</b> are recorded and logged for research and development, so the game can be fitted to more devices, languages and barista styles, and for future fun features. <a href="#privacy">Privacy note</a></span></label>
-      <label class="check"><input type="checkbox" id="news"><span>Also email me when a new version is out (optional).</span></label>
+      <label class="check" id="newsLbl"><input type="checkbox" id="news"><span>Also email me when a new version is out (optional).</span></label><p class="small" id="newsHave" hidden></p>
       <div id="newsBox" hidden><input type="email" id="email" inputmode="email" autocomplete="email" placeholder="you@example.com"></div>
       <p class="small">Under 13, or below the age of digital consent where you live? Ask a parent or guardian before you agree.</p>
       <button class="btn main wide" id="agreeBtn" disabled>Agree and get my link</button>
@@ -147,6 +147,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.6.1 <span class="small">December 29, 2026</span></h3>
+    <ul><li>If you already gave us your email, here or in the game, we don’t ask for it again. The game shows the address on file instead, and early access is one tap.</li></ul>
     <h3>Beta 1.6 <span class="small">December 29, 2026</span></h3>
     <ul><li>Early access update: barista camps. Seasoned Barista and Pro players with an invite can enroll in six camps, each with its own coach, and learn 16 new latte arts, from the swan and the crown to the 8-layer tulip, the bear, the unicorn and 3D foam art.</li><li>Watch the coach, practise in drills and pass a three-cup test to graduate Bronze, Silver or Gold. Each camp gives a certificate, a camp-only portrait and a latte cup.</li><li>Guests order the arts you graduate in and tip more for them.</li><li>Camps open once you play on Barista or Pro and have strong gear or a strong record. The camps screen shows what is left.</li><li>Without an invite your game stays exactly as it was.</li></ul>
     <h3>Beta 1.5 <span class="small">December 29, 2026</span></h3>
@@ -196,7 +198,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </div></div>
 
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.6';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.6.1';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
@@ -221,6 +223,10 @@ if (params.get('c') && decodeChal(chal)) {
 // ----- landing: consent, then a unique link -----
 $('agree').onchange = () => { $('agreeBtn').disabled = !$('agree').checked; };
 $('news').onchange = () => { $('newsBox').hidden = !$('news').checked; };
+// Email already on file for this device (left here or in the game): don't ask again.
+const emailOnFile = (() => { try { const o = JSON.parse(localStorage.getItem('barista-city-email') || 'null'); return o && o.m ? o : null; } catch (e) { return null; } })();
+if (emailOnFile) { $('newsLbl').hidden = true; $('newsHave').hidden = false; $('newsHave').textContent = 'We already have your email (' + emailOnFile.m + '), so update emails go there.'; }
+const maskEmail = e => { const [u, d] = String(e || '').toLowerCase().split('@'); return u && d ? u[0] + '***@' + d : ''; };
 $('agreeBtn').onclick = async () => {
   const m = $('getMsg'); m.className = 'msg'; m.textContent = '';
   const wantNews = $('news').checked, em = $('email').value.trim();
@@ -228,7 +234,7 @@ $('agreeBtn').onclick = async () => {
   $('agreeBtn').disabled = true; m.textContent = 'Making your link…';
   try {
     const j = await call({ action: 'consent', agree: true });
-    if (wantNews) { try { await call({ action: 'email', email: em, agree: true, source: 'download page', consent_text: 'Also email me when a new version is out.' }); } catch (e) {} }
+    if (wantNews && !emailOnFile) { try { const r = await call({ action: 'email', email: em, agree: true, token: j.token || undefined, source: 'download page', consent_text: 'Also email me when a new version is out.' }); localStorage.setItem('barista-city-email', JSON.stringify({ m: (r && r.masked) || maskEmail(em), early: false })); } catch (e) {} }
     if (j.status === 'already') { dlOk(); m.className = 'msg ok'; m.innerHTML = 'This device already downloaded Barista City. <a href="' + GAME + '">Open the game</a>.'; return; }
     const link = location.origin + location.pathname + '?t=' + encodeURIComponent(j.token);
     $('linkTxt').textContent = link; $('linkOpen').href = link; $('linkOut').hidden = false;
