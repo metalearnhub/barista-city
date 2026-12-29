@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.6.1</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.6.2</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -147,6 +147,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.6.2 <span class="small">December 29, 2026</span></h3>
+    <ul><li>The hint bar now shows the foam and temperature each milk drink needs, for example 220 ml, silky foam 18–28%, 55–65 °C. On Barista it also names the foam to pick at the steam wand.</li></ul>
     <h3>Beta 1.6.1 <span class="small">December 29, 2026</span></h3>
     <ul><li>If you already gave us your email, here or in the game, we don’t ask for it again. The game shows the address on file instead, and early access is one tap.</li></ul>
     <h3>Beta 1.6 <span class="small">December 29, 2026</span></h3>
@@ -198,7 +200,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </div></div>
 
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.6.1';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.6.2';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
