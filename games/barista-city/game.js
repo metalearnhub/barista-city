@@ -75,6 +75,9 @@ try {
     BC_FEAT_ALL = localStorage.getItem(BC_FEATDEV) === 'all';
   }
 } catch (e) {}
+// First open on this device (for the "update waiting" notice in a player's first 7 days). Devices from before this build start counting now.
+const BC_FIRSTK = 'barista-city-first', BC_NUDGEK = 'barista-city-ftnudge', BC_ASKEDK = 'barista-city-early-asked';
+try { if (!localStorage.getItem(BC_FIRSTK)) localStorage.setItem(BC_FIRSTK, String(Date.now())); } catch (e) {}
 function featOn(id) { return BC_FEAT_ALL || !!BC_FEAT[id]; }
 function featSet(list) {
   const nx = {}; (list || []).forEach(id => { if (BC_FEATS[id]) nx[id] = 1; });
@@ -153,6 +156,34 @@ function featRefresh() {
     if (!tried) featReload(ch.gained.length ? 'unlocked=' + ch.gained[0] : '');
   }).catch(() => {});
 }
+// A small card in a player's first 7 days when an update exists that this device doesn't have yet.
+// At most 3 times, 2 days apart, never during a shift, never after they asked for invites.
+function featNudgeDue() {
+  if (featInShift() || typeof S === 'undefined' || !S.tutDone) return null;
+  const miss = Object.keys(BC_FEATS).filter(id => !featOn(id)); if (!miss.length) return null;
+  let first = 0, n = { c: 0, t: 0 }, asked = false;
+  try { first = +localStorage.getItem(BC_FIRSTK) || 0; n = JSON.parse(localStorage.getItem(BC_NUDGEK) || '{"c":0,"t":0}'); asked = !!localStorage.getItem(BC_ASKEDK); } catch (e) {}
+  const now = Date.now();
+  if (asked || !first || now - first > 7 * 864e5 || n.c >= 3 || now - n.t < 2 * 864e5) return null;
+  return miss[0];
+}
+function featNudge() {
+  let force = false; try { force = window.BC_ENV === 'dev' && new URLSearchParams(location.search).get('nudge') === '1'; } catch (e) {}   // Dev only: ?nudge=1 previews the card
+  const id = force ? Object.keys(BC_FEATS)[0] : featNudgeDue(); if (!id || document.getElementById('ftNudge')) return;
+  try { const n = JSON.parse(localStorage.getItem(BC_NUDGEK) || '{"c":0,"t":0}'); localStorage.setItem(BC_NUDGEK, JSON.stringify({ c: (n.c || 0) + 1, t: Date.now() })); } catch (e) {}
+  const el = document.createElement('div'); el.id = 'ftNudge'; el.className = 'ftNudge'; el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="ftNudgeTx"><b>Update waiting:</b> ${BC_FEATS[id].short}</span><button id="ftNudgeGo">See what's new</button><button id="ftNudgeX" aria-label="Not now">✕</button>`;
+  document.body.appendChild(el);
+  $('ftNudgeX').onclick = () => el.remove();
+  const iv = setInterval(() => { if (!el.isConnected) return clearInterval(iv); if (featInShift() || Date.now() - t0 > 30000) { el.remove(); clearInterval(iv); } }, 1000), t0 = Date.now();
+  $('ftNudgeGo').onclick = () => { el.remove(); featNudgeSheet(id); };
+}
+function featNudgeSheet(id) {
+  const f = BC_FEATS[id];
+  openSheet(`<div class="ftCard"><span class="ftK">UPDATE WAITING</span><h2>${f.name}</h2><p class="note">It's out now for players with an invite. Leave your email and the invite comes to you.</p>${featPts(id)}${featSettingsHtml()}<button class="ftLater" id="ftNudgeClose">Not now</button></div>`, true);
+  featSettingsBind();
+  $('ftNudgeClose').onclick = () => closeSheet();
+}
 function featStart() {
   const m = location.hash.match(/unlocked=([a-z0-9-]+)/);
   const t = featPendingToken();
@@ -160,6 +191,7 @@ function featStart() {
   else if (t) setTimeout(() => featClaimUI(t), 900);
   if (BC_FEAT_ALL) setTimeout(() => toast('Dev: every early-access feature is on (?feat=off to stop)'), 1200);
   setTimeout(featRefresh, 2500);
+  if (!m && !t) setTimeout(featNudge, /[?&]nudge=1/.test(location.search) ? 1500 : 6000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) featRefresh(); });
 }
 // Settings: what this device has unlocked, and the opt-in for invite emails.
@@ -176,7 +208,7 @@ function featSettingsBind() {
     const em = $('ftEmail').value.trim(), tx = $('ftJoinMsg');
     if (!$('ftEmailOk').checked) { tx.textContent = 'Tick the box so we know you want the invites.'; return; }
     tx.textContent = 'Sending…';
-    try { await bcSend({ action: 'email', email: em, agree: true, early: true, pid: bcPid(true), source: 'early-access', consent_text: 'Yes, email me invites to try new Barista City features before everyone else.' }); tx.textContent = "You're on the early access list. The invite comes by email; open its link on this phone."; }
+    try { await bcSend({ action: 'email', email: em, agree: true, early: true, pid: bcPid(true), source: 'early-access', consent_text: 'Yes, email me invites to try new Barista City features before everyone else.' }); try { localStorage.setItem(BC_ASKEDK, '1'); } catch (e) {} const nz = document.getElementById('ftNudge'); if (nz) nz.remove(); tx.textContent = "You're on the early access list. The invite comes by email; open its link on this phone."; }
     catch (e) { tx.textContent = e.message; }
   };
 }
@@ -3114,7 +3146,7 @@ function updatePauseBtn() { const b = $('pauseBtn'); if (b) b.hidden = !G.runnin
 })();
 if (restoreShift()) { closeSheet(); renderAll(); showPaused(true); }
 Object.assign(window.__bc, { pauseGame, resumeGame, saveShift, restoreShift, showPaused, endShiftEarly, jnCheck, jnClaim, jnOpenChest, jnCatchup, jnInit, openJourney, openStage, jnBoard, JN, jnCur, jnClaimable });
-Object.assign(window.__bc, { bcSnap, featOn, featSet, featClaimUI, featCelebrate, featRefresh, openShop, openSettings, openHome, openPantry, openStall, openFarms, openCerts, openLetter, openBean, farmAccept, farmOnServe, farmShiftStart, farmSummary, farmHome, farmTrust, trustLvl, farmMastery, openCalibrate, calPull, calTarget, calMul, BEANS, FARMS, gramsOf, activeBean, freshOf });
+Object.assign(window.__bc, { bcSnap, featOn, featSet, featNudge, featNudgeDue, featNudgeSheet, featClaimUI, featCelebrate, featRefresh, openShop, openSettings, openHome, openPantry, openStall, openFarms, openCerts, openLetter, openBean, farmAccept, farmOnServe, farmShiftStart, farmSummary, farmHome, farmTrust, trustLvl, farmMastery, openCalibrate, calPull, calTarget, calMul, BEANS, FARMS, gramsOf, activeBean, freshOf });
 
 // =====================================================================
 // Latte art. The phone is the cup (tilt it, knock it on the table),
@@ -3665,7 +3697,7 @@ function artCalTilt(st) {
 Object.assign(window.__bc, { artDraw, artPaint, artLive, artPull, artPhase, artHold, openArt, openArtPractice, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artDemo, artIcon, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 // ---------------- About: public version, features, changelog, install, CSAT survey, update emails ----------------
-const BC_PUB_VER = 'Beta 1.4';   // the public (Beta) version name; bump when promoting
+const BC_PUB_VER = 'Beta 1.4.1';   // the public (Beta) version name; bump when promoting
 const BC_VERSION = (window.BC_ENV === 'dev') ? 'Dev build' : BC_PUB_VER;
 const BC_VER_FULL = () => BC_VERSION + (typeof BC_BUILD !== 'undefined' && BC_BUILD ? ' · build ' + BC_BUILD : '');
 const BC_API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc';
@@ -3683,6 +3715,7 @@ const BC_FEATURES = [
   ['Works offline as an app', 'Install it once and play without internet.'],
 ];
 const BC_CHANGES = [
+  ['Beta 1.4.1', 'December 29, 2026', ['In your first week, a small note tells you when an invite-only update is waiting. Tap See what\u2019s new to read what it adds and leave your email for an invite. It shows a few times at most and never during a shift.']],
   ['Beta 1.4', 'December 29, 2026', ['Early access: new features now come first to players who accept an email invite. Leave your email in Settings > Early access to get invites. Open the invite on the phone you play on and tap Get the update.', 'If you skip an invite, your game keeps working exactly as before.']],
   ['Beta 1.3', 'December 29, 2026', ['Barista journey: a guided path of 13 stages with missions you can always see. Finish missions to collect coin rewards and open stage chests, and see what each stage unlocks before you reach it. Open the map from the home screen or the menu.', 'Older saves start at the stage that fits their level and get a catch-up chest.', 'End shift: pause any time and end the shift early. You keep what you earned, but an early end gets no S bonus or clean-shift credit.', 'A new home screen outside the café, with your next missions, Daily quests and the Open button.', 'Calm café music outside the café, and new sounds for missions, rewards and chests.', 'Optional reminders: after your first mission reward the game can ask to send you one reminder after a day away. Turn it off anytime in Settings.']],
   ['Beta 1.2.1', 'December 28, 2026', ['The game link now opens the download page first for new players. Installed apps, download links and players with progress go straight to the game.']],
