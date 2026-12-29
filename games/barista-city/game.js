@@ -56,6 +56,130 @@ function toast(msg, cls = '') {
   while ($('toast').children.length > 3) $('toast').firstChild.remove();
 }
 function volume(d) { return d.layers.reduce((a, l) => a + l.ml, 0) + (d.milk && !d.milk.cold ? d.milk.ml * d.milk.foam / 100 : 0); }
+// ---------------- Early access: new features unlock per device after the player accepts an emailed invite ----------------
+// The code ships to everyone; a feature only shows when this device holds a grant from the server (bc edge function:
+// features / invite / claim). The grant list is cached in localStorage so the game starts offline with the right features.
+// Not a hard lock: the code is in the page. It decides what the game shows, not who can read the code.
+const BC_FEATK = 'barista-city-feat-v1', BC_UNLOCKK = 'barista-city-unlock', BC_FEATDEV = 'barista-city-feat-dev';
+const BC_FEATS = {
+  farms: { name: 'Farm partners & bean calibration', short: 'Farm partners',
+    pts: ['Partner with three Philippine coffee farms and read their letters', 'Keep a bean pantry, buy bags at your Farm stall and earn origin tips', 'Dial in each new bag in 3 test shots: grind, dose, yield and taste', 'Earn bean certificates and two new Journey stages'] } };
+let BC_FEAT = {};
+try { BC_FEAT = JSON.parse(localStorage.getItem(BC_FEATK) || '{}') || {}; } catch (e) { BC_FEAT = {}; }
+// Dev only: ?feat=all turns every feature on for testing on this device, ?feat=off turns that back off.
+let BC_FEAT_ALL = false;
+try {
+  if (window.BC_ENV === 'dev') {
+    const f = new URLSearchParams(location.search).get('feat');
+    if (f === 'all') localStorage.setItem(BC_FEATDEV, 'all'); else if (f === 'off') localStorage.removeItem(BC_FEATDEV);
+    BC_FEAT_ALL = localStorage.getItem(BC_FEATDEV) === 'all';
+  }
+} catch (e) {}
+function featOn(id) { return BC_FEAT_ALL || !!BC_FEAT[id]; }
+function featSet(list) {
+  const nx = {}; (list || []).forEach(id => { if (BC_FEATS[id]) nx[id] = 1; });
+  const gained = Object.keys(nx).filter(id => !BC_FEAT[id]), lost = Object.keys(BC_FEAT).filter(id => !nx[id]);
+  BC_FEAT = nx; try { localStorage.setItem(BC_FEATK, JSON.stringify(nx)); } catch (e) {}
+  return { gained, lost };
+}
+const featInShift = () => typeof G !== 'undefined' && G.running && !G.ended && !G.practice;
+// A change of hash alone doesn't reload the page, so set the address first, then reload for real.
+function featReload(hash) {
+  const u = new URL(location.href); u.searchParams.delete('unlock'); u.hash = hash || '';
+  try { history.replaceState(null, '', u.href); } catch (e) {}
+  location.reload();
+}
+// bcSend with a time limit, so a slow network shows a message instead of waiting forever.
+function featSend(body, ms) {
+  return Promise.race([bcSend(body), new Promise((_, no) => setTimeout(() => no(new Error('This is taking too long. Check your connection and tap Get the update again.')), ms || 15000))]);
+}
+
+// The invite link opens the game with ?unlock=TOKEN (the download gate keeps it for a first visit).
+function featPendingToken() {
+  let t = null;
+  try { t = new URLSearchParams(location.search).get('unlock'); } catch (e) {}
+  if (t && /^[A-Za-z0-9_-]{16,64}$/.test(t)) { try { localStorage.setItem(BC_UNLOCKK, t); } catch (e) {} }
+  else { try { t = localStorage.getItem(BC_UNLOCKK); } catch (e) {} }
+  if (location.search.includes('unlock=')) { try { const u = new URL(location.href); u.searchParams.delete('unlock'); history.replaceState(null, '', u.href); } catch (e) {} }
+  return t && /^[A-Za-z0-9_-]{16,64}$/.test(t) ? t : null;
+}
+const featDrop = () => { try { localStorage.removeItem(BC_UNLOCKK); } catch (e) {} };
+const featPts = id => `<ul class="ftPts">${(BC_FEATS[id] ? BC_FEATS[id].pts : []).map(p => `<li>${p}</li>`).join('')}</ul>`;
+function featClaimUI(token) {
+  if (featInShift()) { toast('Your update invite is waiting. Finish the shift to open it.', 'good'); return; }
+  openSheet(`<div class="ftCard"><span class="ftK">EARLY ACCESS INVITE</span><h2>Get the update</h2><p class="note" id="ftInfo">Checking your invite…</p><div id="ftAct"></div></div>`, true);
+  const pid = bcPid(true), act = h => { const a = $('ftAct'); if (a) a.innerHTML = h; }, info = h => { const a = $('ftInfo'); if (a) a.innerHTML = h; };
+  const bad = msg => { featDrop(); info(msg); act(`<button class="big" id="ftOk">Back to the café</button>`); $('ftOk').onclick = () => { closeSheet(); openHome(); }; };
+  featSend({ action: 'invite', pid, token }).then(j => {
+    const f = BC_FEATS[j.feature] || { name: j.name || 'New feature', pts: [] };
+    if (j.status === 'already') { featDrop(); featSet(Object.keys(BC_FEAT).concat(j.feature)); featReload('unlocked=' + j.feature); return; }
+    if (j.status === 'invalid') return bad('This invite link isn\u2019t valid. Check that the whole link from the email was opened.');
+    if (j.status === 'expired') return bad(`This invite for ${f.name} has expired. Reply to the email and ask for a new one.`);
+    if (j.status === 'revoked') return bad('This invite was turned off by the developer.');
+    if (j.status === 'full') return bad('This invite has already been used on its 3 devices. Reply to the email if you need it on another phone.');
+    info(`<b>${f.name}</b> is ready for you.`);
+    act(`${featPts(j.feature)}<p class="note">Tap below on the phone you play on. It unlocks on this device only${j.devices_left > 1 ? `, and the same email link works on ${j.devices_left - 1} more of your devices` : ''}. Your progress stays as it is.</p>
+      <button class="big" id="ftGet">Get the update</button><button class="big warm" id="ftLater" style="margin-top:8px">Not now</button><p class="note" id="ftMsg"></p>`);
+    $('ftLater').onclick = () => { closeSheet(); openHome(); };
+    $('ftGet').onclick = async () => {
+      $('ftGet').disabled = true; $('ftMsg').textContent = 'Unlocking…';
+      try {
+        const r = await featSend({ action: 'claim', pid, token });
+        if (r.status === 'ok' || r.status === 'already') { featDrop(); featSet(Object.keys(BC_FEAT).concat(r.feature)); try { SFX.play('ding'); } catch (e) {} $('ftMsg').textContent = 'Unlocked! Opening it now…'; featReload('unlocked=' + r.feature); }
+        else { $('ftMsg').textContent = r.status === 'full' ? 'This invite has already been used on its 3 devices.' : 'That didn\u2019t work. Please open the email link again.'; $('ftGet').disabled = false; }
+      } catch (e) { $('ftMsg').textContent = e.message; $('ftGet').disabled = false; $('ftGet').textContent = 'Try again'; }
+    };
+  }).catch(e => { info(e.message + ' Your invite is kept, so it opens again next time.'); act(`<button class="big" id="ftOk">Back to the café</button>`); $('ftOk').onclick = () => { closeSheet(); openHome(); }; });
+}
+// The "unlocked" moment after the page comes back with the feature on.
+function featCelebrate(id) {
+  const f = BC_FEATS[id]; if (!f || !featOn(id)) return;
+  try { history.replaceState(null, '', location.href.split('#')[0]); } catch (e) {}
+  openSheet(`<div class="ftCard ftWin"><div class="ftBurst" aria-hidden="true">${'<i></i>'.repeat(14)}</div><span class="ftK">UNLOCKED ON THIS DEVICE</span><h2>${f.name}</h2>${featPts(id)}
+    <p class="note">You're one of the first players to get it. Tell the developer what you think in About &gt; Rate it.</p>
+    <button class="big" id="ftGo">Meet the farms</button><button class="big warm" id="ftHome" style="margin-top:8px">Back to the café</button></div>`, true);
+  try { SFX.play('ding'); } catch (e) {}
+  $('ftGo').onclick = () => { closeSheet(); if (id === 'farms' && typeof openFarms === 'function') openFarms(); else openHome(); };
+  $('ftHome').onclick = () => { closeSheet(); openHome(); };
+}
+// On open and when coming back: ask the server which features this device holds.
+function featRefresh() {
+  const pid = bcPid(false); if (!pid || !window.fetch) return;
+  bcSend({ action: 'features', pid }).then(j => {
+    if (!j || !Array.isArray(j.features)) return;
+    const ch = featSet(j.features); if (!ch.gained.length && !ch.lost.length) return;
+    if (featInShift()) return;                                   // takes effect on the next open
+    const key = 'bc-feat-' + JSON.stringify(BC_FEAT); let tried = false; try { tried = sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (e) {}
+    if (!tried) featReload(ch.gained.length ? 'unlocked=' + ch.gained[0] : '');
+  }).catch(() => {});
+}
+function featStart() {
+  const m = location.hash.match(/unlocked=([a-z0-9-]+)/);
+  const t = featPendingToken();
+  if (m && featOn(m[1])) setTimeout(() => featCelebrate(m[1]), 700);
+  else if (t) setTimeout(() => featClaimUI(t), 900);
+  if (BC_FEAT_ALL) setTimeout(() => toast('Dev: every early-access feature is on (?feat=off to stop)'), 1200);
+  setTimeout(featRefresh, 2500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) featRefresh(); });
+}
+// Settings: what this device has unlocked, and the opt-in for invite emails.
+function featSettingsHtml() {
+  const on = Object.keys(BC_FEATS).filter(featOn);
+  return `<h3>Early access</h3><p class="note">${on.length ? 'Unlocked on this device: ' + on.map(id => BC_FEATS[id].name).join(', ') + '.' : 'New features come to players who accept an email invite first. Leave your email to get invites.'}</p>
+    <input id="ftEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" style="width:100%;box-sizing:border-box">
+    <label class="bcCheck"><input type="checkbox" id="ftEmailOk"> Yes, email me invites to try new Barista City features before everyone else.</label>
+    <button class="big warm" id="ftJoin">Get early access invites</button><p class="note" id="ftJoinMsg"></p>`;
+}
+function featSettingsBind() {
+  const b = $('ftJoin'); if (!b) return;
+  b.onclick = async () => {
+    const em = $('ftEmail').value.trim(), tx = $('ftJoinMsg');
+    if (!$('ftEmailOk').checked) { tx.textContent = 'Tick the box so we know you want the invites.'; return; }
+    tx.textContent = 'Sending…';
+    try { await bcSend({ action: 'email', email: em, agree: true, early: true, pid: bcPid(true), source: 'early-access', consent_text: 'Yes, email me invites to try new Barista City features before everyone else.' }); tx.textContent = "You're on the early access list. The invite comes by email; open its link on this phone."; }
+    catch (e) { tx.textContent = e.message; }
+  };
+}
 function genSpec(lv) {
   const pool = unlockedDrinks(lv);
   const weights = pool.map(d => 1 + (d.lvl >= lv - 1 ? 0.8 : 0));
@@ -1579,6 +1703,7 @@ function serveCup(c, g) {
     tip = Math.round(g.spec.price * ev.q * ev.q * sp * T.tip * (tier('tipjar') ? 1.2 : 1) * mul);
     if (!g.spec.art && c.drink.art && c.drink.art.poured) { const at = Math.round((1 + 5 * c.drink.art.score) * mul); tip += at; addGFloat(g.slot, 40, `+${at} art tip`, '#fbf4e6', 13); }
     if (tier('pastry') && ev.stars >= 4) { coins += 2; addGFloat(g.slot, 30, '+2 pastry', '#e0b060', 13); }
+    if (typeof farmOnServe === 'function') { try { tip += farmOnServe(g, ev, mul); } catch (e) {} }   // partner bean: origin tip, trust, certificates
     const points = Math.round((ev.q * 100 + sp * 40 + (c.drink.art ? c.drink.art.score * 30 : 0)) * mul);
     xp = [0, -8, 1, 6, 10, 14][ev.stars] + (c.drink.art && c.drink.art.score > 0.8 ? 3 : 0);
     if (combo >= 2) { const b = (combo - 1) * 4; coins += b; G.res.combos = Math.max(G.res.combos || 0, combo); addGFloat(g.slot, 62, `Combo ×${combo}`, '#b9a6ff', 16); SFX.play('combo'); }
@@ -1761,6 +1886,7 @@ function startShift() {
   Object.assign(G, { running: true, practice: false, tutorial: false, t: 0, dur: 200 + Math.min(S.lvl, 20) * 6, spawnIn: 1, guests: [], focusId: null, ended: false, floats: [], combo: 0, lastServe: -99,
     res: { served: 0, walkouts: 0, stars: [], coins: 0, tips: 0, points: 0, xp: 0, rush: 0, quests: 0, combos: 0, lvl0: S.lvl, perfShots: 0, perfMilks: 0, drinks: {}, arts: [], t0: Date.now() } });
   renderAll(); toast('Café is open!', 'good');
+  try { farmShiftStart(); } catch (e) {}
 }
 function startPractice(id) {
   SFX.init(); startAudio(); closeSheet(); resetWorld();
@@ -1789,11 +1915,12 @@ function endShift() {
     <div><b>${R.coins}</b><span>coins (${R.tips} tips)</span></div><div><b>×${R.combos || 1}</b><span>best combo</span></div><div><b>${R.xp >= 0 ? '+' : ''}${R.xp}</b><span>XP</span></div></div>
     <p>${R.lvlUp ? `You reached <b>level ${S.lvl}</b>, ${rankName(S.lvl)}.` : R.lvlDown ? `You dropped to level ${S.lvl}.` : `Level ${S.lvl}: ${S.xp} / ${xpNeed(S.lvl)} XP.`} Café rating ${S.rep.toFixed(1)} stars.</p>
     ${typeof jnSummary === 'function' ? jnSummary() : ''}
+    ${typeof farmSummary === 'function' ? farmSummary() : ''}
     <div class="pair"><button class="big" id="againBtn">Next shift</button><button class="big warm" id="shopBtn2">Upgrades</button></div>
     <button class="big ghost bragGo" id="bragBtn2">Brag about it</button>
     <button class="big ghost" id="homeBtn2" style="margin-top:8px">Go outside</button>`, true);
   $('againBtn').onclick = startShift; $('shopBtn2').onclick = openShop; $('bragBtn2').onclick = () => openBrag(); $('homeBtn2').onclick = () => openHome();
-  jnBind(jnSumRefresh);
+  jnBind(jnSumRefresh); try { farmBindSummary(() => openHome()); } catch (e) {}
 }
 
 // ---------------- Main loop ----------------
@@ -2049,7 +2176,7 @@ function jnRow(mm, opts = {}) {
   const cl = S.jn.claimed[mm.id], done = jnDone(mm);
   const st = cl ? 'claimed' : done ? 'done' : '';
   const prog = mm.p[1] === 1 ? (done ? 'Done' : 'Not yet') : `${Math.min(mm.p[0], mm.p[1])} / ${mm.p[1]}${/scoring/.test(mm.t) ? '%' : ''}`;
-  const act = opts.noAct ? '' : cl ? '' : done ? `<button class="jnClaim" data-jclaim="${mm.id}">Claim</button>` : `<button class="jnGo" data-jgo="${mm.go}">${{ play: 'Play', shop: 'Shop', art: 'Practice' }[mm.go]}</button>`;
+  const act = opts.noAct ? '' : cl ? '' : done ? `<button class="jnClaim" data-jclaim="${mm.id}">Claim</button>` : `<button class="jnGo" data-jgo="${mm.go}">${{ play: 'Play', shop: 'Shop', art: 'Practice', farms: 'Beans' }[mm.go]}</button>`;
   return `<div class="jnRow ${st}"><span class="jnCk">${cl || done ? JN_ICON.check() : ''}</span>
     <span class="jnTx"><b>${mm.t}</b><small>${cl === 'past' ? 'Done before' : cl ? 'Claimed' : prog} · <span class="pill">+${mm.c}</span> <span class="pill xpP">${mm.x} XP</span></small>
     ${cl ? '' : `<span class="jnBar"><i style="width:${Math.min(100, mm.p[0] / mm.p[1] * 100)}%"></i></span>`}</span>${act}</div>`;
@@ -2072,6 +2199,7 @@ function jnBind(back) {
 function jnGo(go) {
   SFX.play('pop');
   if (go === 'shop') { openShop(); return; }
+  if (go === 'farms') { openPantry(); return; }
   if (go === 'art') { if (G.running && !G.practice) { closeSheet(); toast('Pour latte art for a guest, or practice after the shift'); return; } closeSheet(); openArtPractice(); return; }
   if (G.running) { closeSheet(); return; }
   startShift();
@@ -2213,6 +2341,497 @@ function jnSumRefresh() {
   if (nl) j.replaceWith(nl); else j.remove();
   jnBind(jnSumRefresh);
 }
+// ---------------- Local farm partners: letters, bean cards, the Farm stall, partner trust and bean certificates ----------------
+// Phase 1. The farms are invented stand-ins modeled on real Philippine growing regions; real farms replace them one by one
+// only after each farm agrees in writing. The "Real origin" notes are sourced facts about the region, not about the farm.
+// One game day = one shift: roast dates, resting and freshness count shifts, so time away costs nothing.
+const FARMS = [
+  { id: 'passroad', name: 'Pass Road Growers', place: 'Ilocos Sur', type: 'Fine Robusta', col: '#c9a273', leaf: '#4f7a3a',
+    from: 'Manang Lorna, Pass Road Growers',
+    letter: 'Word reached our hills that your café keeps serving five-star cups. Our pickers chose only the ripest red cherries this season. Would you try our Robusta?',
+    gate: { t: 'Serve 15 five-star drinks', f: () => [(S.stats.five || 0), 15], lv: 3 },
+    story: 'Forty families farm the slopes above an old mountain road. They dry their cherries whole on raised beds, which gives this Robusta its sweet, nutty body. It holds up well under milk.',
+    real: { t: 'Real origin: Ilocos Sur farmers in Gregorio del Pilar and Sigay took the top 5 Robusta places at the 2023 Philippine Coffee Quality Competition.', src: 'MindaNews, June 2023', url: 'https://mindanews.com/business/2023/06/mindanao-coffee-farmers-sweep-pcqc-2023/' } },
+  { id: 'ulap', name: 'Ulap Ridge Farm', place: 'Benguet', type: 'Highland Arabica', col: '#d8b98a', leaf: '#3d6b47',
+    from: 'Kuya Ben, Ulap Ridge Farm',
+    letter: 'Your café rating is the talk of the mountain trail. We grow Typica up in the clouds, washed and dried slowly. We think your milk and your hands would do it justice.',
+    gate: { t: 'Reach a 4.5 café rating with 60+ drinks served', f: () => [Math.round(S.rep * 10) / 10 >= 4.5 && (S.stats.served || 0) >= 60 ? 1 : 0, 1], lv: 5 },
+    story: 'The farm sits at 1,600 m where the mist comes in every afternoon. Old Typica trees ripen slowly in the cold, so the cup is bright and floral, like lemon peel and jasmine.',
+    real: { t: 'Real origin: Benguet Arabica dates back to the 1870s, and the 2025 national Arabica champion came from La Trinidad, Benguet.', src: 'Wikipedia · Benguet coffee; BusinessWorld 2025', url: 'https://en.wikipedia.org/wiki/Benguet_coffee' } },
+  { id: 'baraco', name: 'Baraco Hill Heritage', place: 'Batangas', type: 'Barako (Liberica)', col: '#a87c50', leaf: '#556b2f',
+    from: 'Lolo Andoy, Baraco Hill Heritage',
+    letter: 'My grandfather planted these Barako trees. Few cafés still serve them. You earned a certificate with another farm\'s beans, so we know you treat coffee with respect. Here is ours.',
+    gate: { t: 'Earn any Bronze bean certificate and serve 150 drinks', f: () => [farmCertCount(1) >= 1 && (S.stats.served || 0) >= 150 ? 1 : 0, 1], lv: 7 },
+    story: 'Barako trees grow taller than a house, and their big beans are picked from ladders. The cup is bold and smoky with a ripe jackfruit sweetness. Strong enough for kapeng barako lovers.',
+    real: { t: 'Real origin: Lipa, Batangas was the country\'s first coffee capital from 1730. Barako is now under 1% of Philippine output and is on Slow Food\'s Ark of Taste.', src: 'Slow Food Foundation · Barako', url: 'https://www.fondazioneslowfood.com/en/ark-of-taste-slow-food/barako-coffee/' } }
+];
+const FARM = Object.fromEntries(FARMS.map(f => [f.id, f]));
+// Two beans per farm: the regular lot (sample, then the stall at trust 3) and an exclusive lot (trust 8, a few bags a week).
+// tip = extra coins on a 4 or 5 star cup made with the bean.
+const BEANS = [
+  { id: 'passroad', farm: 'passroad', name: 'Pass Road Robusta', rar: 'Fine', variety: 'Fine Robusta', process: 'Natural', alt: 700, roast: 'Medium', score: 82.5,
+    notes: ['roasted almond', 'milk chocolate', 'brown sugar'], tip: 2, price: 35 },
+  { id: 'passroad-x', farm: 'passroad', name: 'Tirad Ridge Honey Robusta', rar: 'Fine+', variety: 'Fine Robusta', process: 'Honey', alt: 850, roast: 'Medium', score: 84.5, ex: true,
+    notes: ['caramel', 'cacao nib', 'dried date'], tip: 3, price: 55 },
+  { id: 'ulap', farm: 'ulap', name: 'Ulap Ridge Typica', rar: 'Specialty', variety: 'Arabica Typica', process: 'Washed', alt: 1600, roast: 'Light-medium', score: 85.5,
+    notes: ['lemon peel', 'jasmine', 'brown sugar'], tip: 4, price: 60 },
+  { id: 'ulap-x', farm: 'ulap', name: 'Ulap Ridge Red Bourbon', rar: 'Specialty+', variety: 'Arabica Red Bourbon', process: 'Natural', alt: 1650, roast: 'Light', score: 87.0, ex: true,
+    notes: ['strawberry', 'black tea', 'honey'], tip: 5, price: 85 },
+  { id: 'baraco', farm: 'baraco', name: 'Baraco Hill Barako', rar: 'Fine', variety: 'Liberica (Barako)', process: 'Natural', alt: 300, roast: 'Medium-dark', score: 81.5,
+    notes: ['dark chocolate', 'jackfruit', 'smoke'], tip: 3, price: 45 },
+  { id: 'baraco-x', farm: 'baraco', name: 'Old Tree Barako', rar: 'Heritage lot', variety: 'Liberica, 60-year-old trees', process: 'Natural', alt: 320, roast: 'Medium', score: 84.0, ex: true,
+    notes: ['tamarind', 'molasses', 'tobacco'], tip: 4, price: 70 }
+];
+const BEAN = Object.fromEntries(BEANS.map(b => [b.id, b]));
+const BAG_G = 500, SAMPLE_G = 250, DOSE_G = 18, EX_WEEK = 2, SHIFT_TRUST_CAP = 10;
+const TIERS = ['', 'Bronze', 'Silver', 'Gold', 'Heritage'];
+const TIER_COL = [['#a8968a', '#7a685c'], ['#c98a4b', '#8a5a35'], ['#b9c2c8', '#7f8a91'], ['#f2b632', '#b07b14'], ['#2aa392', '#1d7a6d']];
+const TIER_PTS = [0, 10, 25, 50, 100];
+// Certificates in this update. Calibrated arrives with the calibration game.
+const CERTS = [
+  { id: 'prep', name: 'Well prepared', d: 'Cups of this bean that score 85% quality or better.', tiers: ['20 cups', '100 cups', '400 cups', '1,500 cups'],
+    tier: r => { const n = r.good || 0; return n >= 1500 ? 4 : n >= 400 ? 3 : n >= 100 ? 2 : n >= 20 ? 1 : 0; },
+    prog: r => { const n = r.good || 0, nx = [20, 100, 400, 1500].find(x => x > n); return nx ? `${n} / ${nx} cups` : `${n} cups`; } },
+  { id: 'love', name: 'Loved by customers', d: 'Average stars for this bean over its last 50 cups.', tiers: ['★4.3 over 10+ cups', '★4.6 over 25+ cups', '★4.8 over 50 cups', '★4.9 over 50 cups, 300+ served'],
+    tier: r => { const a = farmAvg(r), n = (r.last || []).length, c = r.cups || 0; return a >= 4.9 && n >= 50 && c >= 300 ? 4 : a >= 4.8 && n >= 50 ? 3 : a >= 4.6 && n >= 25 ? 2 : a >= 4.3 && n >= 10 ? 1 : 0; },
+    prog: r => (r.last || []).length ? `★${farmAvg(r).toFixed(2)} over ${(r.last || []).length} cups` : 'No cups yet' },
+  { id: 'cal', name: 'Calibrated', d: 'Your best dial-in score on a new bag, in three test shots.', tiers: ['70%', '85%', '95%', '95% on 5 bags'],
+    tier: r => { const b = r.calBest || 0; return b >= 95 && (r.cal95 || 0) >= 5 ? 4 : b >= 95 ? 3 : b >= 85 ? 2 : b >= 70 ? 1 : 0; },
+    prog: r => r.calBest ? `Best ${r.calBest}%${r.calBest >= 95 ? ` · ${r.cal95 || 0} of 5 bags at 95%` : ''}` : 'Not dialed in yet' }
+];
+const TRUST_REWARDS = [[1, 'Free 250 g sample and the farm\'s story'], [2, 'A second free sample bag'], [3, 'Regular bags at your Farm stall'],
+  [5, '10% off this farm\'s bags'], [8, 'Exclusive lot, 2 bags a week'], [15, 'A blend with your café\'s name (later update)'], [20, 'Farm visit story (later update)']];
+
+// ---------- save state ----------
+function farmInit() {
+  const f = S.farm && S.farm.v === 1 ? S.farm : { v: 1, letters: {}, partners: {}, bags: [], active: null, rec: {}, certs: {}, gain: {}, exWeek: {}, read: {} };
+  for (const k of ['letters', 'partners', 'rec', 'certs', 'gain', 'exWeek', 'read']) f[k] = f[k] || {};
+  f.bags = Array.isArray(f.bags) ? f.bags : [];
+  S.farm = f;
+}
+farmInit();
+const day = () => S.stats.shifts || 0;
+const trustNeed = L => L <= 1 ? 0 : (L - 1) * (L + 4);          // points to reach level L: 6, 14, 24, 36, 50, 66, 84 ...
+function trustLvl(pts) { let L = 1; while (trustNeed(L + 1) <= pts) L++; return L; }
+function farmTrust(id) { const p = S.farm.partners[id]; return p ? trustLvl(p.pts || 0) : 0; }
+function farmAvg(r) { const l = (r && r.last) || []; return l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0; }
+function farmRec(id) { return S.farm.rec[id] || (S.farm.rec[id] = { cups: 0, good: 0, last: [], best: 0 }); }
+function farmCertCount(minTier) { let n = 0; for (const b in S.farm.certs) for (const c in S.farm.certs[b]) if (S.farm.certs[b][c] >= minTier) n++; return n; }
+function farmMastery() { let p = 0; for (const b in S.farm.certs) for (const c in S.farm.certs[b]) p += TIER_PTS[S.farm.certs[b][c]] || 0; return p; }
+function farmPartners() { return FARMS.filter(f => S.farm.partners[f.id]); }
+function beansOwned() { return BEANS.filter(b => S.farm.rec[b.id] || S.farm.bags.some(x => x.b === b.id)); }
+function gramsOf(id) { return S.farm.bags.filter(x => x.b === id).reduce((a, x) => a + x.g, 0); }
+function openBag(id) { return S.farm.bags.find(x => x.b === id && x.g > 0) || null; }
+function addBag(id, g) { S.farm.bags.push({ b: id, g, roast: day() - 4, at: day() }); }
+// Freshness by days since roast. It changes the origin tip, never the drink.
+function freshOf(bag) {
+  if (!bag) return { k: 0, t: '', d: 0, pct: 0 };
+  const d = day() - bag.roast;
+  if (d < 7) return { k: 0.8, t: `Day ${d} · still resting`, d, pct: 50 + d * 6 };
+  if (d <= 21) return { k: 1, t: `Day ${d} · at its best`, d, pct: 100 - (d - 7) };
+  if (d <= 35) return { k: 0.75, t: `Day ${d} · past its best`, d, pct: 80 - (d - 21) * 2 };
+  return { k: 0.5, t: `Day ${d} · stale, tips halved`, d, pct: 30 };
+}
+const activeBean = () => { const a = S.farm.active; return a && BEAN[a] && gramsOf(a) >= DOSE_G ? BEAN[a] : null; };
+
+// ---------- art ----------
+const farmSeal = (t, size = 44) => { const [a, b] = TIER_COL[t]; return `<svg viewBox="0 0 48 48" width="${size}" height="${size}" aria-hidden="true"><path d="M14 30l-4 16 8-4 6 6 2-16zM34 30l4 16-8-4-6 6-2-16z" fill="${b}"/><circle cx="24" cy="20" r="16" fill="${a}"/><circle cx="24" cy="20" r="11" fill="none" stroke="#fff8" stroke-width="2"/><ellipse cx="24" cy="20" rx="4.5" ry="6.5" fill="#5a3320"/><path d="M24 14c-2 4-2 8 0 12" stroke="#f4ead8" stroke-width="1.4" fill="none"/></svg>`; };
+const beanArt = (b, size = 56) => { const f = FARM[b.farm]; return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="${b.ex ? '#f2b632' : '#f0c48a'}"/><path d="M3 40L17 21l8 9 11-16 25 26z" fill="${f.leaf}"/><path d="M36 14l-4 6 3-1 2 3 2-4z" fill="#f4ead8" opacity=".85"/><path d="M19 59c-4-8-3-17 3-24l2-3c5-2 11-2 16 0l2 3c6 7 7 16 3 24z" fill="${f.col}" stroke="#3a2116" stroke-width="1.6"/><path d="M23 31c5 2 13 2 18 0" stroke="#3a2116" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M24 30l-3-4M40 30l3-4" stroke="#3a2116" stroke-width="1.6" stroke-linecap="round"/><ellipse cx="32" cy="46" rx="6" ry="8" fill="#3a2116" transform="rotate(-18 32 46)"/><path d="M33 39c-3 4-3 10-1 14" stroke="${f.col}" stroke-width="1.6" fill="none" transform="rotate(-18 32 46)"/></svg>`; };
+const stampArt = `<svg class="fmStamp" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="27" fill="#c0392b"/><circle cx="30" cy="30" r="21" fill="none" stroke="#f4ead8" stroke-width="2" stroke-dasharray="3 3"/><path d="M18 36c6-14 18-16 24-4-8-2-14 0-24 4z" fill="#f4ead8"/><path d="M30 22v16" stroke="#c0392b" stroke-width="2"/></svg>`;
+if (typeof JN_ICON === 'object') JN_ICON.bean = id => beanArt(BEAN[id] || BEANS[0], 40);
+
+// ---------- letters ----------
+function farmGateOk(f) { const [a, n] = f.gate.f(); return S.lvl >= f.gate.lv && a >= n; }
+function farmNextLetter() { return FARMS.find(f => !S.farm.letters[f.id] && farmGateOk(f)) || FARMS.find(f => S.farm.letters[f.id] === 'later') || null; }
+function farmNewLetter() { return FARMS.find(f => !S.farm.letters[f.id] && farmGateOk(f)) || null; }
+function farmNextGoal() { return FARMS.find(f => !S.farm.letters[f.id] && !farmGateOk(f)) || null; }
+function openLetter(fid, back) {
+  const f = FARM[fid]; if (!f || S.farm.partners[fid]) return;
+  if (!S.farm.letters[fid]) { S.farm.letters[fid] = 'later'; save(); }
+  const b = BEAN[fid]; SFX.play('mission');
+  const el = jnFx(`<div class="fmLetter">${stampArt}<span class="k">A FARM NOTICED YOU</span><h2>${f.name}</h2><p class="fmFrom">${f.place} · ${f.type}</p>
+    <p class="fmBody">"${f.letter}"</p><p class="fmSig">${f.from}</p>
+    <div class="fmGift">${beanArt(b, 48)}<span><b>Free sample · ${SAMPLE_G} g</b><small>${b.name} · ${b.process.toLowerCase()} · ${b.notes.slice(0, 2).join(', ')}</small></span></div>
+    <p class="fmSmall">Invented farm, modeled on real ${f.place} coffee.</p>
+    <div class="pair"><button class="big ghost" id="fmLater">Later</button><button class="big" id="fmAccept">Accept beans</button></div></div>`);
+  el.querySelector('.jnCard').classList.add('fmCard');
+  $('fmLater').onclick = () => { SFX.play('pop'); jnFxClose(); if (back) back(); };
+  $('fmAccept').onclick = () => farmAccept(fid, back);
+}
+function farmAccept(fid, back) {
+  const f = FARM[fid]; if (S.farm.partners[fid]) return;
+  S.farm.letters[fid] = 'yes'; S.farm.partners[fid] = { pts: 0, since: day(), gifts: 1 };
+  addBag(fid, SAMPLE_G); farmRec(fid);
+  if (!activeBean()) S.farm.active = fid;
+  save(); SFX.play('claim');
+  const b = BEAN[fid];
+  jnFx(`<span class="k">NEW FARM PARTNER</span><span class="jnIc huge">${beanArt(b, 84)}</span><h2>${b.name}</h2><p class="note">${f.name} · trust level 1</p>
+    <div class="fmNotes">${b.notes.map(n => `<span>${n}</span>`).join('')}</div>
+    <p class="note">${S.farm.active === fid ? 'It\'s in your grinder now. Dial it in first: a good dial raises the origin tip on every 4 or 5 star cup.' : 'Open the bean pantry to put it in your grinder.'}</p>
+    <button class="big" id="fmCal">Dial in the beans</button><button class="big ghost" id="fmGo">See the bean card</button>`);
+  try { jnCheck(); bcStatsSync(); } catch (e) {}
+  $('fmGo').onclick = () => { SFX.play('pop'); jnFxClose(); openBean(fid, back); };
+  $('fmCal').onclick = () => { SFX.play('pop'); jnFxClose(); openCalibrate(fid, () => openBean(fid, back)); };
+}
+
+// ---------- in play ----------
+function farmShiftStart() {
+  if (!featOn('farms')) return;                                   // early access: farm partners unlock by email invite
+  S.farm.gain = {}; S.farm.shiftLog = { cups: 0, tips: 0, trust: {}, certs: [], beans: {} };
+  const b = activeBean();
+  if (b) { setTimeout(() => toast(`Grinding ${b.name} today`, 'good'), 900); }
+  else if (S.farm.active && BEAN[S.farm.active]) { setTimeout(() => toast(`Out of ${BEAN[S.farm.active].name}. Using the house blend.`, 'warn'), 900); }
+}
+// Called by serveCup for a paid cup. Returns the origin tip to add.
+function farmOnServe(g, ev, mul) {
+  if (!featOn('farms')) return 0;
+  const b = activeBean(); if (!b) return 0;
+  const bag = openBag(b.id); if (!bag) return 0;
+  const fr = freshOf(bag);
+  bag.g = Math.max(0, bag.g - DOSE_G); S.farm.bags = S.farm.bags.filter(x => x.g >= DOSE_G);
+  const r = farmRec(b.id); r.cups++; if (ev.q >= 0.85) r.good++; r.last.push(ev.stars); if (r.last.length > 50) r.last.shift(); r.best = Math.max(r.best || 0, Math.round(ev.q * 100));
+  const L = S.farm.shiftLog || (S.farm.shiftLog = { cups: 0, tips: 0, trust: {}, certs: [], beans: {} });
+  L.cups++; L.beans[b.id] = (L.beans[b.id] || 0) + 1;
+  let tip = 0;
+  if (ev.stars >= 4) { tip = Math.max(1, Math.round(b.tip * fr.k * calMul(bag) * mul * (ev.stars === 5 ? 1.25 : 1))); L.tips += tip; addGFloat(g.slot, 104, `+${tip} origin`, '#b9ef9f', 13); }
+  const fid = b.farm, p = S.farm.partners[fid], add = ev.stars === 5 ? 2 : ev.stars === 4 ? 1 : 0;
+  if (p && add) {
+    const got = S.farm.gain[fid] || 0, give = Math.min(add, SHIFT_TRUST_CAP - got);
+    if (give > 0) {
+      const was = trustLvl(p.pts); p.pts += give; S.farm.gain[fid] = got + give; L.trust[fid] = (L.trust[fid] || 0) + give;
+      const now = trustLvl(p.pts); if (now > was) farmTrustUp(fid, now);
+    }
+  }
+  farmCertCheck(b.id);
+  if (gramsOf(b.id) < DOSE_G) { const nx = BEANS.find(x => x.id !== b.id && gramsOf(x.id) >= DOSE_G); S.farm.active = nx ? nx.id : b.id; toast(nx ? `Out of ${b.name}. Switched to ${nx.name}.` : `That was the last of ${b.name}. Back to the house blend.`, 'warn'); }
+  return tip;
+}
+function farmTrustUp(fid, L) {
+  const f = FARM[fid], rw = TRUST_REWARDS.find(r => r[0] === L);
+  if (L === 2) { addBag(fid, SAMPLE_G); S.farm.partners[fid].gifts = 2; }
+  try { jnBanner(`${f.name}: trust level ${L}`, rw ? rw[1] : 'They trust you a little more', true); SFX.play('unlock'); } catch (e) {}
+}
+function farmCertCheck(bid) {
+  const r = farmRec(bid), have = S.farm.certs[bid] || (S.farm.certs[bid] = {});
+  for (const c of CERTS) {
+    if (c.soon) continue;
+    const t = c.tier(r);
+    if (t > (have[c.id] || 0)) {
+      have[c.id] = t; const L = S.farm.shiftLog; if (L) L.certs.push([bid, c.id, t]);
+      try { jnBanner(`Certificate: ${c.name} · ${TIERS[t]}`, BEAN[bid].name, true); SFX.play('mission'); } catch (e) {}
+    }
+  }
+}
+// After a shift: what the beans did, and a letter if one arrived.
+function farmSummary() {
+  if (!featOn('farms')) return '';
+  const L = S.farm.shiftLog, nl = farmNewLetter();
+  let h = '';
+  if (L && L.cups) {
+    const tr = Object.entries(L.trust).map(([f, n]) => `${FARM[f].name} +${n} trust (level ${farmTrust(f)})`).join(' · ');
+    h += `<h3 class="jnSumH">Beans today</h3><div class="fmSum">${Object.entries(L.beans).map(([b, n]) => `<div class="fmSumRow">${beanArt(BEAN[b], 34)}<span><b>${BEAN[b].name}</b><small>${n} cup${n > 1 ? 's' : ''} · ${gramsOf(b)} g left</small></span></div>`).join('')}
+      <p class="note">${L.tips} coins in origin tips${tr ? ' · ' + tr : ''}.</p>
+      ${L.certs.length ? `<div class="fmCertsWon">${L.certs.map(([b, c, t]) => `<span>${farmSeal(t, 30)}<small><b>${CERTS.find(x => x.id === c).name} · ${TIERS[t]}</b>${BEAN[b].name}</small></span>`).join('')}</div>` : ''}</div>`;
+  }
+  if (nl) h += `<button class="big warm fmLetterBtn" data-fmletter="${nl.id}">${stampArt}A farm sent you a letter</button>`;
+  return h;
+}
+function farmBindSummary(back) { document.querySelectorAll('[data-fmletter]').forEach(b => b.onclick = () => openLetter(b.dataset.fmletter, back)); }
+
+// ---------- home screen block ----------
+function farmHome() {
+  if (!S.tutDone || !featOn('farms')) return '';
+  const nl = farmNextLetter(), ps = farmPartners(), b = activeBean(), goal = farmNextGoal();
+  if (!ps.length && !nl) {
+    if (!goal) return '';
+    const [a, n] = goal.gate.f(), lvOk = S.lvl >= goal.gate.lv;
+    return `<div class="fmHome"><div class="fmHd">${beanArt(BEAN[goal.id], 44)}<span><span class="k">LOCAL FARMS ARE WATCHING</span><b>Win your first farm partner</b><small>${lvOk ? goal.gate.t : `Reach level ${goal.gate.lv}, then: ${goal.gate.t.toLowerCase()}`}</small></span></div>
+      <span class="jnBar"><i style="width:${lvOk ? Math.min(100, a / n * 100) : Math.min(100, S.lvl / goal.gate.lv * 100)}%"></i></span></div>`;
+  }
+  return `<div class="fmHome"><div class="fmHd">${beanArt(b || BEAN[(ps[0] || FARMS[0]).id], 44)}<span><span class="k">FARM PARTNERS · ${ps.length} OF ${FARMS.length}</span><b>${b ? 'Grinding: ' + b.name : 'Grinding the house blend'}</b>
+    <small>${b ? `${gramsOf(b.id)} g left · ${freshOf(openBag(b.id)).t}${(openBag(b.id).cal || {}).done ? ` · dialed ${openBag(b.id).cal.best}%` : ''}` : ps.length ? 'Pick a bean in your pantry, or buy a bag at the Farm stall' : 'A farm wants to send you beans'}</small></span></div>
+    ${nl ? `<button class="big warm fmLetterBtn" data-fmletter="${nl.id}">${stampArt}${S.farm.letters[nl.id] === 'later' ? 'Read ' + nl.name + '\'s letter' : 'A farm sent you a letter'}</button>` : ''}
+    ${b && calNeeded(openBag(b.id)) ? `<button class="big fmCalBtn" data-fmcal="${b.id}">Dial in this bag of ${b.name}</button>` : ''}
+    ${ps.length ? '<div class="pair"><button class="big" id="fmPantryB">Bean pantry</button><button class="big warm" id="fmStallB">Farm stall</button></div>' : ''}</div>`;
+}
+function farmBindHome(back) {
+  farmBindSummary(back);
+  document.querySelectorAll('[data-fmcal]').forEach(x => x.onclick = () => { SFX.play('pop'); openCalibrate(x.dataset.fmcal, back); });
+  if ($('fmPantryB')) $('fmPantryB').onclick = () => { SFX.play('pop'); openPantry(); };
+  if ($('fmStallB')) $('fmStallB').onclick = () => { SFX.play('pop'); openStall(); };
+}
+
+// ---------- pantry, bean card, certificates ----------
+function farmTabs(on) {
+  return `<div class="tabs">${[['pantry', 'Bean pantry'], ['farms', 'Farms'], ['certs', 'Certificates'], ['stall', 'Farm stall']].map(([k, t]) => `<button data-fmt="${k}" class="${k === on ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+}
+function farmBindTabs() { document.querySelectorAll('[data-fmt]').forEach(b => b.onclick = () => ({ pantry: openPantry, farms: openFarms, certs: openCerts, stall: openStall })[b.dataset.fmt]()); }
+function openPantry() {
+  if (!featOn('farms')) { openHome(); return; }
+  const owned = beansOwned(), a = activeBean();
+  const rows = owned.map(b => { const r = S.farm.rec[b.id] || {}, g = gramsOf(b.id), on = a && a.id === b.id, c = S.farm.certs[b.id] || {};
+    const best = Math.max(0, ...Object.values(c));
+    return `<button class="fmBeanRow${on ? ' on' : ''}${g < DOSE_G ? ' empty' : ''}" data-fmbean="${b.id}">${beanArt(b, 52)}<span><b>${b.name}</b><small>${FARM[b.farm].place} · ${b.notes.slice(0, 2).join(', ')}</small>
+      <small>${g >= DOSE_G ? `${g} g · about ${Math.floor(g / DOSE_G)} cups` : 'Out of stock'}${r.cups ? ` · ${r.cups} served · ★${farmAvg(r).toFixed(1)}` : ''}</small></span>${on ? '<span class="pill fmOn">In grinder</span>' : g >= DOSE_G && calNeeded(openBag(b.id)) ? '<span class="pill fmDial">Dial in</span>' : best ? farmSeal(best, 30) : ''}</button>`; }).join('');
+  openSheet(`<h2>Farm partners</h2>${farmTabs('pantry')}
+    <div class="fmGrinder"><span class="k">IN YOUR GRINDER</span><b>${a ? a.name : 'House blend'}</b><small>${a ? `${freshOf(openBag(a.id)).t} · ${calNeeded(openBag(a.id)) ? 'not dialed in yet' : 'dialed ' + openBag(a.id).cal.best + '%'} · +${a.tip} origin tip on 4 and 5 star cups` : 'No origin tips or farm trust. Pick a partner bean below.'}</small></div>
+    ${owned.length ? `<div class="list">${rows}</div>${a ? '<button class="big ghost" id="fmHouse">Use the house blend</button>' : ''}` : `<p class="note">No beans yet. ${farmNextLetter() ? 'A farm sent you a letter.' : 'Keep serving great cups and a farm will reach out.'}</p>`}
+    <p class="note fmFine">Farms here are invented, each modeled on a real Philippine coffee region.</p>`, false);
+  farmBindTabs();
+  document.querySelectorAll('[data-fmbean]').forEach(b => b.onclick = () => { SFX.play('pop'); openBean(b.dataset.fmbean, openPantry); });
+  if ($('fmHouse')) $('fmHouse').onclick = () => { S.farm.active = null; save(); SFX.play('pop'); openPantry(); };
+}
+let beanFace = 'front';
+function openBean(id, back) {
+  const b = BEAN[id], f = FARM[b.farm], r = S.farm.rec[id] || { cups: 0, good: 0, last: [] }, g = gramsOf(id), bag = openBag(id), fr = freshOf(bag), on = activeBean() && activeBean().id === id;
+  const c = S.farm.certs[id] || {};
+  const body = beanFace === 'front' ? `<div class="fmNotes dark">${b.notes.map(n => `<span>${n}</span>`).join('')}</div>
+      <div class="fmSpecs"><div>Roast<b>${b.roast}</b></div><div>Best window<b>Day 7 to 21</b></div><div>Process<b>${b.process}</b></div><div>Cup score<b>${b.score.toFixed(1)}</b></div></div>
+      <div class="fmFresh"><span class="k">${bag ? 'Freshness · ' + fr.t : 'Out of stock'}</span><span class="jnBar fmLeaf"><i style="width:${bag ? Math.max(5, Math.min(100, fr.pct)) : 0}%"></i></span></div>`
+    : beanFace === 'specs' ? `<div class="fmSpecs"><div>Variety<b>${b.variety}</b></div><div>Altitude<b>${b.alt.toLocaleString()} m</b></div><div>Region<b>${f.place}</b></div><div>Rarity<b>${b.rar}</b></div>
+      <div>Dose<b>${DOSE_G} g per cup</b></div><div>Origin tip<b>+${b.tip} coins</b></div><div>Your best cup<b>${r.best ? r.best + '%' : '–'}</b></div><div>Roasted<b>${bag ? `${fr.d} day${fr.d === 1 ? '' : 's'} ago` : '–'}</b></div></div>
+      <p class="fmSmall">Day counts are shifts. Taste notes and scores are game values inspired by published lots.</p>`
+    : `<p class="fmStory">${f.story}</p><p class="fmStory"><i>${f.real.t}</i><br><a href="${f.real.url}" target="_blank" rel="noopener">Source: ${f.real.src}</a></p><p class="fmSmall">${f.name} is an invented farm.</p>`;
+  if (beanFace === 'story' && !S.farm.read[b.farm] && S.farm.partners[b.farm]) { S.farm.read[b.farm] = 1; S.farm.partners[b.farm].pts += 1; save(); toast(`${f.name} +1 trust for reading their story`, 'good'); }
+  openSheet(`<div class="tabs">${['front', 'specs', 'story'].map(k => `<button data-bf="${k}" class="${beanFace === k ? 'on' : ''}">${{ front: 'Front', specs: 'Specs', story: 'Story' }[k]}</button>`).join('')}</div>
+    <div class="fmCardBig"><div class="fmTop">${beanArt(b, 64)}<div><span class="fmRare">${b.rar}</span><h3>${b.name}</h3><small>${f.name} · ${f.place} · ${b.alt.toLocaleString()} m</small></div></div><div class="fmIn">${body}</div></div>
+    <div class="fmRec"><span class="k">YOUR RECORD WITH THIS BEAN</span><b>${r.cups} cups · ${r.last.length ? '★' + farmAvg(r).toFixed(1) : 'no ratings yet'} · ${g} g in stock</b>
+      <div class="fmSeals">${CERTS.map(x => { const t = c[x.id] || 0; return `<span class="${t ? '' : 'lock'}">${farmSeal(t || 0, 30)}<small>${x.name}${t ? ' · ' + TIERS[t] : x.soon ? ' · soon' : ''}</small></span>`; }).join('')}</div></div>
+    ${g >= DOSE_G && calNeeded(bag) ? '<button class="big" id="fmCalB" style="margin-bottom:8px">Dial in this bag · 3 test shots</button>' : bag && bag.cal && bag.cal.done ? `<p class="note" style="text-align:center">This bag is dialed in at ${bag.cal.best}%.</p>` : ''}
+    ${g >= DOSE_G ? (on ? '<p class="note" style="text-align:center">This bean is in your grinder.</p>' : '<button class="big warm" id="fmUse">Put it in the grinder</button>') : `<button class="big" id="fmBuy">Find it at the Farm stall</button>`}
+    <button class="big ghost" id="fmBack" style="margin-top:8px">Back</button>`, false);
+  document.querySelectorAll('[data-bf]').forEach(x => x.onclick = () => { beanFace = x.dataset.bf; openBean(id, back); });
+  if ($('fmUse')) $('fmUse').onclick = () => { S.farm.active = id; save(); SFX.play('claim'); toast(`${b.name} is in the grinder`, 'good'); openBean(id, back); };
+  if ($('fmBuy')) $('fmBuy').onclick = () => openStall();
+  if ($('fmCalB')) $('fmCalB').onclick = () => { SFX.play('pop'); openCalibrate(id, () => openBean(id, back)); };
+  $('fmBack').onclick = () => { beanFace = 'front'; (back || openPantry)(); };
+}
+function openFarms() {
+  if (!featOn('farms')) { openHome(); return; }
+  const rows = FARMS.map(f => {
+    const p = S.farm.partners[f.id], L = farmTrust(f.id), lt = S.farm.letters[f.id];
+    if (p) { const pts = p.pts || 0, lo = trustNeed(L), hi = trustNeed(L + 1), nx = TRUST_REWARDS.find(r => r[0] > L);
+      return `<div class="fmFarm">${beanArt(BEAN[f.id], 46)}<span><b>${f.name}</b><small>${f.place} · ${f.type} · partner since day ${p.since}</small>
+        <span class="fmTrust"><span class="pill xpP">Trust ${L}</span><span class="jnBar"><i style="width:${Math.min(100, (pts - lo) / (hi - lo) * 100)}%"></i></span></span>
+        <small>${nx ? `Trust ${nx[0]}: ${nx[1]}` : 'Every trust level: a little more love from the farm'} · up to +${SHIFT_TRUST_CAP} a shift</small></span></div>`; }
+    if (lt || farmGateOk(f)) return `<div class="fmFarm">${beanArt(BEAN[f.id], 46)}<span><b>${f.name}</b><small>${f.place} · sent you a letter</small><button class="chip" data-fmletter="${f.id}">Read the letter</button></span></div>`;
+    const [a, n] = f.gate.f(), lvOk = S.lvl >= f.gate.lv;
+    return `<div class="fmFarm locked">${jnSvg('<circle cx="20" cy="20" r="18" fill="#4a2f21"/><rect x="13" y="19" width="14" height="11" rx="2" fill="#a88b72"/><path d="M16 19v-3a4 4 0 018 0v3" fill="none" stroke="#a88b72" stroke-width="2.4"/>')}<span><b>${f.name}</b><small>${f.place} · ${f.type}</small>
+      <small>${lvOk ? f.gate.t : `Level ${f.gate.lv}, then: ${f.gate.t.toLowerCase()}`}</small>${n > 1 && lvOk ? `<span class="jnBar"><i style="width:${Math.min(100, a / n * 100)}%"></i></span>` : ''}</span></div>`;
+  }).join('');
+  openSheet(`<h2>Farm partners</h2>${farmTabs('farms')}<p class="note">Serve their beans well. A 5 star cup adds 2 trust and a 4 star cup adds 1, up to ${SHIFT_TRUST_CAP} per farm each shift.</p>
+    <div class="list">${rows}</div>
+    <h3>Trust rewards</h3><div class="fmLadder">${TRUST_REWARDS.map(([l, t]) => `<div><b>Trust ${l}</b><small>${t}</small></div>`).join('')}</div>
+    <p class="note fmFine">More farms from the Visayas and Mindanao are coming. These farms are invented, modeled on real regions.</p>`, false);
+  farmBindTabs(); farmBindSummary(openFarms);
+}
+function openCerts() {
+  const owned = beansOwned(), m = farmMastery();
+  openSheet(`<h2>Farm partners</h2>${farmTabs('certs')}
+    <div class="res"><div><b>${m}</b><span>mastery</span></div><div><b>${farmCertCount(1)}</b><span>certificates</span></div><div><b>${farmCertCount(3)}</b><span>Gold or better</span></div></div>
+    <p class="note">Each bean has its own certificates, each with Bronze, Silver, Gold and Heritage tiers (10, 25, 50 and 100 mastery). Mastery never caps.</p>
+    ${owned.length ? owned.map(b => { const r = S.farm.rec[b.id] || { last: [] }, c = S.farm.certs[b.id] || {};
+      return `<div class="fmCertBean"><div class="fmCbHd">${beanArt(b, 36)}<b>${b.name}</b></div><div class="fmCertGrid">${CERTS.map(x => { const t = c[x.id] || 0;
+        return `<div class="fmCert${t ? '' : ' lock'}">${farmSeal(t, 40)}<b>${x.name}</b><small>${x.soon ? 'Comes with the calibration game' : t ? TIERS[t] + (t < 4 ? ' · next: ' + x.tiers[t] : ' · top tier') : 'Bronze: ' + x.tiers[0]}</small>${x.soon ? '' : `<small class="fmProg">${x.prog(r)}</small>`}</div>`; }).join('')}</div></div>`; }).join('')
+      : '<p class="note">Win a farm partner to start earning certificates.</p>'}`, false);
+  farmBindTabs();
+}
+
+// ---------- the Farm stall ----------
+function beanPrice(b) { return Math.round(b.price * (farmTrust(b.farm) >= 5 ? 0.9 : 1)); }
+function exLeft(b) { const w = S.farm.exWeek[b.id]; if (!w || day() - w.from >= 7) return EX_WEEK; return Math.max(0, EX_WEEK - w.n); }
+function openStall() {
+  const ps = farmPartners();
+  const items = ps.length ? ps.map(f => {
+    const L = farmTrust(f.id), reg = BEAN[f.id], ex = BEANS.find(b => b.farm === f.id && b.ex);
+    const row = (b, need, extra) => { const ok = L >= need, pr = beanPrice(b), left = b.ex ? exLeft(b) : 9;
+      return `<div class="fmStallRow${ok ? '' : ' locked'}">${beanArt(b, 40)}<span><b>${b.name}</b><small>${BAG_G} g · about ${Math.floor(BAG_G / DOSE_G)} cups · +${b.tip} origin tip${extra || ''}</small></span>
+        ${ok ? (left > 0 ? `<button class="buy" data-fmbuy="${b.id}" ${S.coins < pr ? 'disabled' : ''}>${pr} coins</button>` : '<span class="pill">Sold out this week</span>') : `<span class="pill">Trust ${need}</span>`}</div>`; };
+    return `<div class="fmStallFarm"><div class="fmCbHd"><b>${f.name}</b><span class="pill xpP">Trust ${L}</span></div>${row(reg, 3, L >= 5 ? ' · 10% off' : '')}${row(ex, 8, L >= 8 ? ` · ${exLeft(ex)} of ${EX_WEEK} left this week` : '')}</div>`;
+  }).join('') : '<p class="note">The stall opens when your first farm partner says yes.</p>';
+  openSheet(`<h2>Upgrades</h2><p class="note">You have <b style="color:var(--gold)">${S.coins}</b> coins.</p>
+    <div class="tabs">${['Espresso', 'Milk', 'Café', 'Farm stall'].map(g => `<button data-stg="${g}" class="${g === 'Farm stall' ? 'on' : ''}">${g}</button>`).join('')}</div>
+    <p class="note">Bags arrive freshly roasted and taste best from day 7 to 21. Each shift is one day.</p><div class="list">${items}</div>
+    <button class="big warm" id="fmToPantry" style="margin-top:10px">Bean pantry</button>`, false);
+  document.querySelectorAll('[data-stg]').forEach(b => b.onclick = () => { if (b.dataset.stg === 'Farm stall') return; shopTab = b.dataset.stg; openShop(); });
+  $('fmToPantry').onclick = () => openPantry();
+  document.querySelectorAll('[data-fmbuy]').forEach(x => x.onclick = () => {
+    const b = BEAN[x.dataset.fmbuy], pr = beanPrice(b), need = b.ex ? 8 : 3;
+    if (S.coins < pr || farmTrust(b.farm) < need || (b.ex && exLeft(b) < 1)) return;
+    S.coins -= pr; addBag(b.id, BAG_G); farmRec(b.id);
+    if (b.ex) { const w = S.farm.exWeek[b.id]; S.farm.exWeek[b.id] = !w || day() - w.from >= 7 ? { from: day(), n: 1 } : { from: w.from, n: w.n + 1 }; }
+    if (!activeBean()) S.farm.active = b.id;
+    save(); SFX.play('coin'); toast(`Bought ${BAG_G} g of ${b.name}`, 'good'); updateTop(); openStall();
+  });
+}
+
+// ---------- Origins chapter of the Barista Journey (stages 14 and 15) ----------
+Object.assign(JM, {
+  farmAcc: n => [farmPartners().length, n],
+  beanCups: n => [Object.values(S.farm.rec).reduce((a, r) => a + (r.cups || 0), 0), n],
+  trust: n => [Math.max(0, ...FARMS.map(f => farmTrust(f.id))), n],
+  certs: (t, n) => [farmCertCount(t), n],
+  calib: p => [Math.max(0, ...Object.values(S.farm.rec).map(r => r.calBest || 0)), p]
+});
+if (featOn('farms')) {                                            // early access: the Origins stages only exist once farms are unlocked
+JN.push(
+  { n: 14, name: 'First beans', lv: 22, chest: 350, m: [['s14a', 'Accept a farm\'s sample beans', 60, 40, 'farms', 'farmAcc', 1], ['s14b', 'Serve 20 cups of partner beans', 80, 45, 'play', 'beanCups', 20], ['s14c', 'Reach trust 3 with a farm', 90, 50, 'farms', 'trust', 3], ['s14d', 'Dial in a bag scoring 70%+', 70, 40, 'farms', 'calib', 70]],
+    u: [{ k: 'bean', a: 'passroad-x', t: 'Exclusive lots' }, { k: 'rank', t: 'Origin barista' }] },
+  { n: 15, name: 'Regulars notice', lv: 23, chest: 400, m: [['s15a', 'Earn 3 Bronze bean certificates', 90, 50, 'farms', 'certs', 1, 3], ['s15b', 'Win 3 farm partners', 100, 55, 'farms', 'farmAcc', 3], ['s15c', 'Earn a Silver bean certificate', 110, 60, 'farms', 'certs', 2, 1]],
+    u: [{ k: 'bean', a: 'baraco-x', t: 'More farms next update' }] }
+);
+// Saves that finished stage 13 before the Origins chapter existed move on to stage 14.
+if (S.jn && S.jn.stage === 13 && S.jn.cleared.includes(13)) { S.jn.stage = 14; JN[13].m.forEach(m => { if (jnDone(jnMis(m))) S.jn.seen[m[0]] = 1; }); save(); }
+}
+// ---------------- Bean calibration: dial in each new bag in three test shots ----------------
+// You set grind, dose and yield. The shot time comes out of those, and the taste lands somewhere between sour and bitter.
+// Hit the sweet middle. Each bean has its own recipe, each new bag shifts it a little, and resting or stale beans shift the grind.
+// The best of the three shots is the bag's calibration score: it sets the origin tip and earns the Calibrated certificate.
+const CAL_T = {             // grind (1 fine … 20 coarse), dose g, brew ratio
+  'passroad': { g: 12, d: 18, r: 1.8 }, 'passroad-x': { g: 11, d: 18.5, r: 1.9 },
+  'ulap': { g: 9, d: 18, r: 2.2 }, 'ulap-x': { g: 8, d: 18, r: 2.3 },
+  'baraco': { g: 13, d: 19, r: 1.8 }, 'baraco-x': { g: 12, d: 18.5, r: 1.9 }
+};
+const CAL_SHOTS = 3, CAL_TIME = 28;
+// What one bag wants: the bean's recipe, this bag's harvest shift, and its age (resting beans want coarser, stale beans finer).
+function calTarget(bag) {
+  const t = CAL_T[bag.b] || { g: 11, d: 18, r: 2 };
+  if (!bag.off) { bag.off = { g: Math.floor(Math.random() * 3) - 1, r: Math.round((Math.random() * 0.2 - 0.1) * 100) / 100 }; }
+  const age = freshOf(bag).d, ag = age < 7 ? 1 : age > 28 ? -1 : 0;
+  const g = clamp(t.g + bag.off.g + ag, 2, 19), d = t.d, r = Math.round((t.r + bag.off.r) * 100) / 100;
+  return { g, d, r, y: Math.round(d * r) };
+}
+// One test shot. Finer grind, a bigger dose or a longer yield all slow the shot down.
+function calPull(bag, set) {
+  const T = calTarget(bag);
+  const t = Math.round(clamp(CAL_TIME + (T.g - set.g) * 2.4 + (set.d - T.d) * 1.6 + (set.y - T.y) * 0.22, 9, 60) * 10) / 10;
+  const ratio = set.y / set.d;
+  const e = 0.55 * (t - CAL_TIME) / 5 + 0.45 * (ratio - T.r) / 0.3;      // + over-extracted (bitter), − under (sour)
+  const body = (set.d - T.d) / 1.2;                                     // + heavy, − thin
+  const score = Math.round(clamp(100 - Math.abs(e) * 26 - Math.abs(t - CAL_TIME) / 5 * 10 - Math.abs(ratio - T.r) / 0.3 * 8 - Math.abs(body) * 14, 0, 100));
+  return { t, e, body, score, ratio };
+}
+function calTaste(p) {
+  const a = Math.abs(p.e);
+  const taste = a < 0.15 ? 'Sweet and balanced' : p.e > 0 ? (a > 0.8 ? 'Harsh and bitter' : 'A little bitter') : (a > 0.8 ? 'Sour and thin' : 'A little sour');
+  const body = Math.abs(p.body) < 0.45 ? '' : p.body > 0 ? ' Heavy and muddy.' : ' Watery body.';
+  const run = p.t < 22 ? ' It ran fast and tastes hollow.' : p.t > 34 ? ' It ran slow and tastes heavy.' : '';
+  return taste + '.' + run + body;
+}
+// The hint after a shot. Easy names the move, Barista says the direction, Pro gets the taste only.
+function calHint(bag, set, p) {
+  const m = mode(), T = calTarget(bag);
+  if (m === 'pro') return '';
+  if (p.score >= 95) return 'That is the sweet spot. Lock in this recipe.';
+  const parts = [];
+  if (Math.abs(p.body) >= 0.45) parts.push(m === 'easy' ? `dose about ${T.d} g` : (p.body > 0 ? 'use a little less coffee' : 'use a little more coffee'));
+  const tOff = p.t - CAL_TIME, rOff = set.y / set.d - T.r;
+  if (Math.abs(tOff) >= 2.5) parts.push(m === 'easy' ? `grind ${Math.max(1, Math.round(Math.abs(tOff) / 2.4))} step${Math.round(Math.abs(tOff) / 2.4) > 1 ? 's' : ''} ${tOff > 0 ? 'coarser' : 'finer'}` : (tOff > 0 ? 'grind coarser, the shot ran slow' : 'grind finer, the shot ran fast'));
+  if (Math.abs(rOff) >= 0.15) parts.push(m === 'easy' ? `pull about ${T.y} g` : (rOff > 0 ? 'pull a shorter yield' : 'pull a longer yield'));
+  if (!parts.length) parts.push(m === 'easy' ? 'nudge the grind one step' : 'small moves now');
+  return 'Try: ' + parts.join(', ') + '.';
+}
+const calMul = bag => { const c = bag && bag.cal; if (!c || c.best == null) return 0.8; return c.best >= 95 ? 1.3 : c.best >= 85 ? 1.15 : c.best >= 70 ? 1 : 0.8; };
+const calNeeded = bag => !!bag && !(bag.cal && bag.cal.done);
+function calZones(T) {
+  return { g: [T.g - 1.5, T.g + 1.5], d: [T.d - 0.75, T.d + 0.75], y: [T.y - 3, T.y + 3], t: [CAL_TIME - 3, CAL_TIME + 3] };
+}
+const CAL_RANGE = { g: [1, 20, 1], d: [16, 21, 0.5], y: [24, 54, 1] };
+
+let calSet = null, calBack = null, calBag = null;
+function openCalibrate(bid, back) {
+  if (!featOn('farms')) { openHome(); return; }                   // early access: comes with farm partners
+  if (G.running && !G.practice) { toast('Dial in your beans between shifts'); return; }
+  const bag = openBag(bid); if (!bag) { toast('Buy a bag first'); return; }
+  calBack = back || null; calBag = bag;
+  bag.cal = bag.cal || { shots: [], best: null, done: false };
+  const rec = (S.farm.recipe || {})[bid];
+  calSet = calSet && calSet.bid === bid ? calSet : Object.assign({ bid }, rec || { g: 11, d: 18, y: 36 });
+  save(); renderCal();
+}
+function calSlider(k, label, unit, zones, show) {
+  const [lo, hi, st] = CAL_RANGE[k], v = calSet[k], z = zones[k];
+  const pct = x => (clamp(x, lo, hi) - lo) / (hi - lo) * 100;
+  const zone = show ? `background:linear-gradient(90deg,transparent ${pct(z[0])}%,rgba(124,196,107,.45) ${pct(z[0])}%,rgba(124,196,107,.45) ${pct(z[1])}%,transparent ${pct(z[1])}%),rgba(255,255,255,.1)` : '';
+  const shown = k === 'g' ? `${v} · ${v <= 7 ? 'fine' : v >= 14 ? 'coarse' : 'medium'}` : k === 'y' ? `${v} g · 1:${(v / calSet.d).toFixed(1)}` : `${v} ${unit}`;
+  return `<div class="calRow"><div class="calHd"><span class="calL">${label}</span><b class="calV" id="calV${k}">${shown}</b></div>
+    <div class="calCtl"><button class="calStep" data-cs="${k}" data-dir="-1" aria-label="Less ${label}">−</button>
+    <span class="calTrack" style="${zone}"><input type="range" min="${lo}" max="${hi}" step="${st}" value="${v}" data-cr="${k}" aria-label="${label}"></span>
+    <button class="calStep" data-cs="${k}" data-dir="1" aria-label="More ${label}">+</button></div></div>`;
+}
+function calTri(shots) {
+  // sour bottom-left, bitter bottom-right, sweet top; the sweet circle sits in the middle
+  const pt = p => { const x = 130 + clamp(p.e, -1.6, 1.6) * 62, y = 30 + Math.min(1, Math.abs(p.e) / 1.4) * 70 + Math.min(10, Math.abs(p.body) * 8); return [x, y]; };
+  const pts = shots.map(s => pt(s.p));
+  return `<svg viewBox="0 0 260 128" class="calTri" aria-label="Taste triangle"><polygon points="130,8 244,118 16,118" fill="rgba(255,255,255,.05)" stroke="rgba(247,239,226,.3)"/>
+    <circle cx="130" cy="36" r="17" fill="rgba(124,196,107,.32)"/><text x="130" y="40" text-anchor="middle" class="calTx">sweet</text>
+    <text x="12" y="126" class="calTx">sour</text><text x="248" y="126" text-anchor="end" class="calTx">bitter</text>
+    ${pts.length > 1 ? `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="#e0a05e" stroke-width="2" stroke-dasharray="3 3"/>` : ''}
+    ${pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${i === pts.length - 1 ? 8 : 5}" fill="${i === pts.length - 1 ? '#e0a05e' : '#8a6a52'}" stroke="#2b170d" stroke-width="1.5"/><text x="${p[0]}" y="${p[1] + 3.5}" text-anchor="middle" class="calN">${i + 1}</text>`).join('')}</svg>`;
+}
+function renderCal() {
+  const b = BEAN[calSet.bid], bag = calBag; if (!bag) { openPantry(); return; }
+  const c = bag.cal, T = calTarget(bag), zones = calZones(T), m = mode(), n = c.shots.length, last = c.shots[n - 1];
+  const showZones = m === 'easy' || (m === 'barista' && n > 0);
+  const left = CAL_SHOTS - n, enough = bag.g >= calSet.d;
+  openSheet(`<span class="k">DIAL IN A NEW BAG</span><h2>${b.name}</h2>
+    <p class="note">${c.done ? `Calibrated at ${c.best}%. This bag is set.` : `Shot ${Math.min(n + 1, CAL_SHOTS)} of ${CAL_SHOTS}. Find the sweet spot. Each test shot uses ${calSet.d} g from the bag.`}</p>
+    ${calSlider('g', 'Grind', '', zones, showZones)}${calSlider('d', 'Dose', 'g', zones, showZones)}${calSlider('y', 'Yield', 'g', zones, showZones)}
+    <div class="calRow calTime"><div class="calHd"><span class="calL">Shot time</span><b class="calV" id="calVt">${last ? last.p.t + ' s' : 'pull to see'}</b></div><span class="calTrack ro" style="${showZones ? `background:linear-gradient(90deg,transparent ${(zones.t[0] - 15) / 30 * 100}%,rgba(124,196,107,.45) ${(zones.t[0] - 15) / 30 * 100}%,rgba(124,196,107,.45) ${(zones.t[1] - 15) / 30 * 100}%,transparent ${(zones.t[1] - 15) / 30 * 100}%),rgba(255,255,255,.1)` : ''}">${last ? `<i id="calTimeDot" style="left:${clamp(last.p.t - 15, 0, 30) / 30 * 100}%"></i>` : ''}</span></div>
+    ${calTri(c.shots)}
+    <div class="calSay" id="calSay">${last ? `<b>Shot ${n}: ${last.p.score}%.</b> ${calTaste(last.p)} ${calHint(bag, last.set, last.p)}` : `<b>${m === 'easy' ? 'Green zones show where this bean likes to be.' : m === 'barista' ? 'Pull a first shot to see where you land.' : 'No hints in Pro. Taste and adjust.'}</b> Shots near ${CAL_TIME} seconds taste sweetest.`}</div>
+    <span class="jnBar gold thick"><i style="width:${c.best || 0}%"></i></span><p class="note">Best so far ${c.best == null ? '–' : c.best + '%'} · Bronze 70% · Silver 85% · Gold 95%</p>
+    <div id="calShot" class="calShot" hidden><span class="calCup"><i></i></span><b id="calClock">0.0 s</b></div>
+    ${c.done ? '<button class="big warm" id="calBack">Back to the bean</button>'
+      : `<div class="pair"><button class="big" id="calPull" ${left > 0 && enough ? '' : 'disabled'}>${enough ? `Pull test shot ${n + 1}` : 'Not enough beans left'}</button><button class="big warm" id="calLock" ${n ? '' : 'disabled'}>Lock in ${c.best == null ? '' : c.best + '%'}</button></div>
+         <button class="big ghost" id="calBack" style="margin-top:8px">Later</button>`}`, false);
+  document.querySelectorAll('[data-cr]').forEach(inp => inp.oninput = () => { calSet[inp.dataset.cr] = +inp.value; calLive(); });
+  document.querySelectorAll('[data-cs]').forEach(bt => bt.onclick = () => { const k = bt.dataset.cs, [lo, hi, st] = CAL_RANGE[k]; calSet[k] = clamp(Math.round((calSet[k] + st * +bt.dataset.dir) * 10) / 10, lo, hi); const inp = document.querySelector(`[data-cr="${k}"]`); if (inp) inp.value = calSet[k]; SFX.play('click'); calLive(); });
+  if ($('calPull')) $('calPull').onclick = () => calDoShot();
+  if ($('calLock')) $('calLock').onclick = () => calFinish();
+  $('calBack').onclick = () => { SFX.play('pop'); (calBack || (() => openBean(calSet.bid)))(); };
+}
+function calLive() {
+  const v = calSet;
+  if ($('calVg')) $('calVg').textContent = `${v.g} · ${v.g <= 7 ? 'fine' : v.g >= 14 ? 'coarse' : 'medium'}`;
+  if ($('calVd')) $('calVd').textContent = `${v.d} g`;
+  if ($('calVy')) $('calVy').textContent = `${v.y} g · 1:${(v.y / v.d).toFixed(1)}`;
+}
+function calDoShot() {
+  const bag = calBag; if (!bag || bag.cal.done || bag.cal.shots.length >= CAL_SHOTS || bag.g < calSet.d) return;
+  const set = { g: calSet.g, d: calSet.d, y: calSet.y }, p = calPull(bag, set);
+  bag.g = Math.max(0, bag.g - set.d);
+  bag.cal.shots.push({ set, p }); bag.cal.best = Math.max(bag.cal.best == null ? 0 : bag.cal.best, p.score);
+  S.farm.recipe = S.farm.recipe || {}; S.farm.recipe[calSet.bid] = set;
+  save(); SFX.play('tamp');
+  const box = $('calShot'), clock = $('calClock'), btn = $('calPull'); if (btn) btn.disabled = true;
+  if (!box || window.__bcFastCal) { calAfterShot(); return; }
+  box.hidden = false; const t0 = performance.now(), dur = 1600;
+  const step = now => { const k = clamp((now - t0) / dur, 0, 1); clock.textContent = (p.t * k).toFixed(1) + ' s'; box.style.setProperty('--fill', k);
+    if (k < 1) requestAnimationFrame(step); else setTimeout(calAfterShot, 250); };
+  requestAnimationFrame(step);
+}
+function calAfterShot() {
+  const bag = calBag;
+  SFX.play(bag.cal.shots[bag.cal.shots.length - 1].p.score >= 85 ? 'bell' : 'click');
+  if (bag.cal.shots.length >= CAL_SHOTS || bag.cal.best >= 95) { calFinish(); return; }
+  renderCal();
+}
+function calFinish() {
+  const bag = calBag, bid = calSet.bid, b = BEAN[bid];
+  const c = bag && bag.cal; if (!c || c.best == null) { openBean(bid); return; }
+  S.farm.bags = S.farm.bags.filter(x => x === bag || x.g >= DOSE_G);   // a bag emptied by test shots still keeps its score until it's used
+  c.done = true;
+  const r = farmRec(bid); r.calBest = Math.max(r.calBest || 0, c.best); if (c.best >= 95) r.cal95 = (r.cal95 || 0) + 1;
+  farmCertCheck(bid); save(); SFX.play(c.best >= 85 ? 'claim' : 'pop');
+  const tier = c.best >= 95 ? 3 : c.best >= 85 ? 2 : c.best >= 70 ? 1 : 0;
+  jnFx(`<span class="k">BAG CALIBRATED</span><span class="jnIc huge">${tier ? farmSeal(tier, 84) : beanArt(b, 84)}</span><h2>${c.best}%</h2><p class="note">${b.name}</p>
+    <p>${c.best >= 95 ? 'Perfect dial. Origin tips ×1.3 for this bag.' : c.best >= 85 ? 'A great dial. Origin tips ×1.15 for this bag.' : c.best >= 70 ? 'A good dial. Full origin tips for this bag.' : 'Not quite there. Origin tips ×0.8 for this bag. The next bag is a new chance.'}</p>
+    <p class="note">Your recipe is saved: grind ${calSet.g}, ${calSet.d} g in, ${calSet.y} g out. The next bag starts from it.</p>
+    <button class="big" id="calDone">Done</button>`);
+  try { jnCheck(); bcStatsSync(); } catch (e) {}
+  $('calDone').onclick = () => { SFX.play('pop'); jnFxClose(); (calBack || (() => openBean(bid)))(); };
+}
 
 // ---------------- Sheets ----------------
 function openSheet(html, modal) {
@@ -2234,6 +2853,7 @@ function openHome() {
   const running = G.running && !G.practice && !G.tutorial;
   openSheet(`<div class="jnStreet">${JN_STREET}<span class="jnWho"><b>${S.lvl}</b>${rankName(S.lvl)}</span></div>
     ${S.tutDone ? jnBoard() : ''}
+    ${farmHome()}
     ${running ? '<button class="big" id="resumeBtn">Back to the bar</button>' : `<button class="big" id="openBtn">${S.tutDone ? 'Open the café' : 'Start the tutorial'}</button>`}
     <div class="res"><div><b>${S.coins}</b><span>coins</span></div><div><b>${S.rep.toFixed(1)}</b><span>café rating</span></div><div><b>${S.stats.served}</b><span>drinks served</span></div></div>
     <p class="note">${goalDone ? 'You did it: Master barista with a 5-star café. Keep going for Coffee legend.' : `Goal: reach Master barista (level ${GOAL_LEVEL}) with a café rating of 4.5+ stars.`}</p>
@@ -2242,7 +2862,7 @@ function openHome() {
     <div class="pair" style="margin-top:14px"><button class="big warm" id="recBtn">Recipe book</button><button class="big warm" id="shopBtn">Upgrades</button></div>`, false);
   if ($('openBtn')) $('openBtn').onclick = startShift;
   if ($('resumeBtn')) $('resumeBtn').onclick = closeSheet;
-  $('recBtn').onclick = openRecipes; $('shopBtn').onclick = openShop; bindModePicker(openHome); jnBind(openHome); jnDot();
+  $('recBtn').onclick = openRecipes; $('shopBtn').onclick = openShop; bindModePicker(openHome); jnBind(openHome); farmBindHome(openHome); jnDot();
   if (!S.welcomed) welcome();
 }
 function welcome() {
@@ -2295,7 +2915,9 @@ function gearGuide() {
 }
 let shopTab = 'Espresso';
 function openShop() {
-  const groups = ['Espresso', 'Milk', 'Café'];
+  if (shopTab === 'Farm stall' && !featOn('farms')) shopTab = 'Espresso';
+  if (shopTab === 'Farm stall') { openStall(); return; }
+  const groups = ['Espresso', 'Milk', 'Café'].concat(featOn('farms') ? ['Farm stall'] : []);
   openSheet(`<h2>Upgrades</h2><p class="note">You have <b style="color:var(--gold)">${S.coins}</b> coins.</p>
     <div class="tabs">${groups.map(g => `<button data-sg="${g}" class="${g === shopTab ? 'on' : ''}">${g}</button>`).join('')}</div>
     <div class="list">${GEAR.filter(g => g.group === shopTab).map(g => { const t = tier(g.id), cur = g.tiers[t], nx = g.tiers[t + 1];
@@ -2337,9 +2959,10 @@ function openSettings() {
     <div class="setrow"><span>Machines</span><input type="range" id="vSfx" min="0" max="1" step="0.05" value="${st.sfx}"></div>
     <h3>Learn</h3><button class="big warm" id="tutBtn">Replay the tutorial</button>
     <h3>Game stats</h3><div class="setrow wide"><span>Share gameplay stats with the developer</span><input type="checkbox" id="shareStats" ${S.settings.shareStats === true ? 'checked' : ''} style="width:26px;height:26px"></div>
-    <p class="note">Sends your level, coins, drinks, scores, latte art, shift results, device and approximate location so the game can be tuned. Turning it off also deletes what was sent. <a href="#" id="shareWhat">What's sent</a></p>
+    <p class="note">Sends your level, coins, drinks, scores, latte art, shift results, farm partners, beans, calibration and certificates, device and approximate location so the game can be tuned. Turning it off also deletes what was sent. <a href="#" id="shareWhat">What's sent</a></p>
     <h3>Reminders</h3><div class="setrow wide"><span>Remind me after a day away</span><input type="checkbox" id="remindOn" ${S.settings.remind === true ? 'checked' : ''} style="width:26px;height:26px"></div>
     <p class="note">${pushOk() ? 'One friendly notification about your next mission or reward when you haven\u2019t played for a day. Never at night, at most one per time away.' : pushIos() ? 'On iPhone, add the game to your Home Screen first, then you can turn reminders on.' : 'This browser can\u2019t show game reminders.'}</p>
+    ${featSettingsHtml()}
     <h3>Progress</h3><p class="note">Move your progress to another copy of Barista City, like Dev and Beta, or another phone.</p>
     <div class="pair"><button class="big warm" id="expBtn">Export progress</button><button class="big warm" id="impBtn">Import progress</button></div>
     <div id="saveBox"></div>
@@ -2347,14 +2970,14 @@ function openSettings() {
   $('remindOn').onchange = async e => { if (e.target.checked) { const ok = await pushOn(); e.target.checked = ok; if (ok) toast('Reminders are on.', 'good'); } else { await pushOff(); toast('Reminders are off.'); } };
   $('shareStats').onchange = e => { bcSetShare(e.target.checked); toast(e.target.checked ? 'Thanks! Your stats will help tune the game.' : 'Stats sharing is off. What was sent is being deleted.'); };
   $('shareWhat').onclick = e => { e.preventDefault(); bcStatsNotice(openSettings); };
-  $('expBtn').onclick = saveExportUI; $('impBtn').onclick = saveImportUI;
+  $('expBtn').onclick = saveExportUI; $('impBtn').onclick = saveImportUI; featSettingsBind();
   bindModePicker(openSettings);
   const vol = (id, k) => $(id).oninput = e => { st[k] = +e.target.value; SFX.setVol(k, st[k]); save(); };
   vol('vMusic', 'music'); vol('vAmb', 'amb'); vol('vSfx', 'sfx');
   $('tutBtn').onclick = () => { if (G.running && !G.practice && !G.tutorial) { toast('Finish the shift first'); return; } closeSheet(); SFX.init(); startAudio(); startTutorial(); };
   $('resetBtn').onclick = () => {
     if (!resetArmed) { resetArmed = true; $('resetBtn').textContent = 'Tap again to erase everything'; setTimeout(() => resetArmed = false, 3000); return; }
-    S = fresh(); jnInit(); save(); resetArmed = false; G.running = false; G.tutorial = false; G.guests = []; resetWorld(); renderAll(); openHome();
+    S = fresh(); jnInit(); farmInit(); save(); resetArmed = false; G.running = false; G.tutorial = false; G.guests = []; resetWorld(); renderAll(); openHome();
   };
 }
 
@@ -2380,7 +3003,7 @@ $('menuBtn').onclick = () => { $('drawer').hidden = false; };
 $('drawerBg').onclick = () => { $('drawer').hidden = true; };
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
   $('drawer').hidden = true;
-  ({ home: openHome, journey: () => openJourney(), recipes: openRecipes, shop: openShop, quests: openQuests, settings: openSettings })[b.dataset.go]();
+  ({ home: openHome, journey: () => openJourney(), farms: () => openPantry(), recipes: openRecipes, shop: openShop, quests: openQuests, settings: openSettings })[b.dataset.go]();
 });
 $('sheetClose').onclick = () => closeSheet();
 $('soundBtn').onclick = () => { S.settings.muted = !S.settings.muted; SFX.mute(S.settings.muted); save(); updateTop(); };
@@ -2491,6 +3114,7 @@ function updatePauseBtn() { const b = $('pauseBtn'); if (b) b.hidden = !G.runnin
 })();
 if (restoreShift()) { closeSheet(); renderAll(); showPaused(true); }
 Object.assign(window.__bc, { pauseGame, resumeGame, saveShift, restoreShift, showPaused, endShiftEarly, jnCheck, jnClaim, jnOpenChest, jnCatchup, jnInit, openJourney, openStage, jnBoard, JN, jnCur, jnClaimable });
+Object.assign(window.__bc, { bcSnap, featOn, featSet, featClaimUI, featCelebrate, featRefresh, openShop, openSettings, openHome, openPantry, openStall, openFarms, openCerts, openLetter, openBean, farmAccept, farmOnServe, farmShiftStart, farmSummary, farmHome, farmTrust, trustLvl, farmMastery, openCalibrate, calPull, calTarget, calMul, BEANS, FARMS, gramsOf, activeBean, freshOf });
 
 // =====================================================================
 // Latte art. The phone is the cup (tilt it, knock it on the table),
@@ -3041,7 +3665,7 @@ function artCalTilt(st) {
 Object.assign(window.__bc, { artDraw, artPaint, artLive, artPull, artPhase, artHold, openArt, openArtPractice, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artDemo, artIcon, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 // ---------------- About: public version, features, changelog, install, CSAT survey, update emails ----------------
-const BC_PUB_VER = 'Beta 1.3';   // the public (Beta) version name; bump when promoting
+const BC_PUB_VER = 'Beta 1.4';   // the public (Beta) version name; bump when promoting
 const BC_VERSION = (window.BC_ENV === 'dev') ? 'Dev build' : BC_PUB_VER;
 const BC_VER_FULL = () => BC_VERSION + (typeof BC_BUILD !== 'undefined' && BC_BUILD ? ' · build ' + BC_BUILD : '');
 const BC_API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc';
@@ -3059,6 +3683,7 @@ const BC_FEATURES = [
   ['Works offline as an app', 'Install it once and play without internet.'],
 ];
 const BC_CHANGES = [
+  ['Beta 1.4', 'December 29, 2026', ['Early access: new features now come first to players who accept an email invite. Leave your email in Settings > Early access to get invites. Open the invite on the phone you play on and tap Get the update.', 'If you skip an invite, your game keeps working exactly as before.']],
   ['Beta 1.3', 'December 29, 2026', ['Barista journey: a guided path of 13 stages with missions you can always see. Finish missions to collect coin rewards and open stage chests, and see what each stage unlocks before you reach it. Open the map from the home screen or the menu.', 'Older saves start at the stage that fits their level and get a catch-up chest.', 'End shift: pause any time and end the shift early. You keep what you earned, but an early end gets no S bonus or clean-shift credit.', 'A new home screen outside the café, with your next missions, Daily quests and the Open button.', 'Calm café music outside the café, and new sounds for missions, rewards and chests.', 'Optional reminders: after your first mission reward the game can ask to send you one reminder after a day away. Turn it off anytime in Settings.']],
   ['Beta 1.2.1', 'December 28, 2026', ['The game link now opens the download page first for new players. Installed apps, download links and players with progress go straight to the game.']],
   ['Beta 1.2', 'December 28, 2026', ['Premium gear: every upgrade on your bar is redrawn in steel, chrome, gold, walnut and copper. Higher upgrades shine, and the top ones sparkle.', 'Upgrades: each card shows the gear. Tap it to see it big, with its brand, cost and what it boosts.', 'Latte art follows the classic patterns: a solid heart, a stacked tulip and a fern-like rosetta. You pour with the cup turned, and it turns upright with the handle on the right when served.', 'Your pitcher on the latte art screen changes as you upgrade it.', 'Brag card: a new MY BAR row shows your machine, grinder and pitcher.', 'Fixed: importing progress could be lost while the game reloaded.']],
@@ -3088,7 +3713,7 @@ function openAbout(tab) {
       <li>Tap <b>Add to Home screen</b>, then <b>Install</b>.</li><li>Open <b>Barista City</b> from your home screen. It plays full screen and works offline.</li></ol>
     <p class="note">Share it with a friend: <a href="${BC_GET}" target="_blank" rel="noopener">${BC_GET.replace(/^https?:\/\//, '')}</a></p>
     <h3>Changelog</h3>${BC_CHANGES.map(([v, d, l]) => `<div class="bcLog"><b>${v}</b> <span class="note">${d}</span><ul>${l.map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('')}
-    <h3>Privacy</h3><p class="note">The game saves your progress on your device. If you turn on Share gameplay stats (in Settings), your play stats, device and approximate location are sent to the developer to tune the game; turning it off deletes them. If you turn on reminders, a push address for your device, your time zone and a short note of your next mission are kept so the game can send one reminder after a day away; turning reminders off deletes them. What you send in the survey or the update form goes to the developer. <a href="${BC_GET}#privacy" target="_blank" rel="noopener">Read the privacy note</a>. Questions or deletion requests: hello@dijaedadula.com</p>
+    <h3>Privacy</h3><p class="note">The game saves your progress on your device. If you turn on Share gameplay stats (in Settings), your play stats, device and approximate location are sent to the developer to tune the game; turning it off deletes them. If you turn on reminders, a push address for your device, your time zone and a short note of your next mission are kept so the game can send one reminder after a day away; turning reminders off deletes them. If you accept an early access invite, the invite's email, a random ID for this device, the device type and the time are kept so the new feature turns on for that device; ask to remove them any time. What you send in the survey or the update form goes to the developer. <a href="${BC_GET}#privacy" target="_blank" rel="noopener">Read the privacy note</a>. Questions or deletion requests: hello@dijaedadula.com</p>
     <p class="note bcVer">Version ${BC_VER_FULL()}</p>`;
   if (t === 'rate') body = `
     <p>How is Barista City so far? It takes under a minute.</p>
@@ -3393,9 +4018,25 @@ function bcPid(make) {
   }
   return id;
 }
+// Farm partners, beans, calibration and certificates for the developer's CRM (only sent with Share gameplay stats on).
+function bcFarmSnap() {
+  const f = S.farm; if (!f) return null;
+  try {
+    const partners = {}; for (const id in f.partners) partners[id] = { name: FARM[id] ? FARM[id].name : id, trust: farmTrust(id), pts: f.partners[id].pts || 0 };
+    const beans = {};
+    const touch = id => beans[id] || (beans[id] = { name: BEAN[id] ? BEAN[id].name : id, grams: 0, bags: 0 });
+    f.bags.forEach(x => { if (x.g > 0) { const b = touch(x.b); b.grams += x.g; b.bags++; const fr = freshOf(x); if (fr && fr.t && !b.fresh) b.fresh = fr.t; if (x.cal && x.cal.best != null) b.calNow = x.cal.best; } });
+    for (const id in f.rec) { const r = f.rec[id], b = touch(id); b.cups = r.cups || 0; b.good = r.good || 0; b.avg = r.last && r.last.length ? Math.round(r.last.reduce((a, c) => a + c, 0) / r.last.length * 100) / 100 : null; b.calBest = r.calBest || 0; b.cal95 = r.cal95 || 0; }
+    for (const id in f.certs) { const b = touch(id); b.certs = Object.assign({}, f.certs[id]); }
+    for (const id in (f.recipe || {})) { const b = touch(id); b.recipe = f.recipe[id]; }
+    return { partners, beans, active: f.active || null, letters: Object.assign({}, f.letters), mastery: farmMastery(), certs: farmCertCount(1) };
+  } catch (e) { return null; }
+}
 function bcSnap() {
   const st = S.stats, ab = st.artBest || {};
-  return { jn: S.jn ? { stage: S.jn.stage, cleared: S.jn.cleared.length, claimed: Object.values(S.jn.claimed).filter(v => v === 1).length } : null, lvl: S.lvl, xp: S.xp, coins: S.coins, rep: Math.round(S.rep * 100) / 100, mode: S.settings.mode, gear: S.gear, tutDone: !!S.tutDone,
+  let jc = null; try { jc = S.jn ? jnCur() : null; } catch (e) {}
+  return { jn: S.jn ? { stage: S.jn.stage, cleared: S.jn.cleared.length, claimed: Object.values(S.jn.claimed).filter(v => v === 1).length, total: JN.length, name: jc ? jc.name : null } : null,
+    feat: Object.keys(BC_FEATS).filter(featOn), farm: bcFarmSnap(), lvl: S.lvl, xp: S.xp, coins: S.coins, rep: Math.round(S.rep * 100) / 100, mode: S.settings.mode, gear: S.gear, tutDone: !!S.tutDone,
     quests: (S.quests || []).map(q => ({ kind: q.kind, need: q.need, prog: q.prog })),
     stats: { served: st.served, five: st.five, shifts: st.shifts, walkouts: st.walkouts, bestShift: st.bestShift, bestArt: st.bestArt, bestStreak: st.bestStreak || 0, bestCombo: st.bestCombo || 0,
       perfectShots: st.perfectShots || 0, quests: st.quests || 0, cleanShifts: st.cleanShifts || 0, playSec: Math.round(st.playSec || 0), drinks: st.drinks || {}, est: st.est || null,
@@ -3462,7 +4103,7 @@ function bcStatsShift(R, grade, avg, secs) {
 function bcStatsNotice(after) {
   openSheet(`<h2>Help improve Barista City</h2>
     <p>Can the game send your play stats to the developer? He uses them to see how players do and to tune the game.</p>
-    <p class="note">It sends your level, coins, drinks served, star ratings, shift results, latte art scores, game settings, the name on your Brag card if you set one, your device type, language, and your approximate city and country from your connection. No email, contacts or photos. You can turn this off anytime in Settings, and that also deletes what was sent.</p>
+    <p class="note">It sends your level, coins, drinks served, star ratings, shift results, latte art scores, farm partners, beans, calibration scores, recipes and certificates, game settings, the name on your Brag card if you set one, your device type, language, and your approximate city and country from your connection. No email, contacts or photos. You can turn this off anytime in Settings, and that also deletes what was sent.</p>
     <div class="pair"><button class="big" id="shareYes">Share my stats</button><button class="big warm" id="shareNo">No thanks</button></div>`, false);
   const done = v => { bcSetShare(v); closeSheet(); if (after) after(); };
   $('shareYes').onclick = () => done(true); $('shareNo').onclick = () => done(false);
@@ -3541,4 +4182,8 @@ function pushOffer(after) {
   $('pushNo').onclick = () => { SFX.play('pop'); S.settings.remind = false; save(); close(); };
   return true;
 }
+
+// Early access: hide what this device hasn't unlocked, open an invite link, check grants (features.js).
+document.querySelectorAll('[data-go="farms"]').forEach(b => { b.style.display = featOn('farms') ? '' : 'none'; });
+featStart();
 }
