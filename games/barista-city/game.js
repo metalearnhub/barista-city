@@ -76,7 +76,7 @@ const BC_FEATS = {
   farms: { name: 'Farm partners & bean calibration', short: 'Farm partners',
     pts: ['Partner with three Philippine coffee farms and read their letters', 'Keep a bean pantry, buy bags at your Farm stall and earn origin tips', 'Dial in each new bag in 3 test shots: grind, dose, yield and taste', 'Earn bean certificates and two new Journey stages', 'Faster espresso machines with steadier milk, and smart drip-tray screens on the Brevora Tre'] },
   camps: { name: 'Barista camps & 16 new latte arts', short: 'Barista camps',
-    pts: ['Enroll in six barista camps, each with its own coach', 'Learn 16 new latte arts: swan, crown, 8-layer tulip, bear, unicorn, 3D foam art and more', 'Pass three-cup tests to graduate Bronze, Silver or Gold', 'Earn camp certificates, camp-only portraits and latte cups', 'Guests order your new arts and tip more for them'] } };
+    pts: ['Enroll in six barista camps, each with its own coach', 'Learn 16 new latte arts: swan, crown, 8-layer tulip, bear, unicorn, 3D foam art and more', 'Pass three-cup tests to graduate Bronze, Silver or Gold', 'Earn camp certificates, camp-only portraits and latte cups', 'Guests order your new arts and tip more for them', 'Compete in the Golden Pitcher Cup against six rival baristas for trophies, real plaques, trophy pitchers and fame'] } };
 let BC_FEAT = {};
 try { BC_FEAT = JSON.parse(localStorage.getItem(BC_FEATK) || '{}') || {}; } catch (e) { BC_FEAT = {}; }
 // Dev only: ?feat=all turns every feature on for testing on this device, ?feat=off turns that back off.
@@ -1796,7 +1796,8 @@ function serveCup(c, g) {
     if (!g.spec.art && c.drink.art && c.drink.art.poured) { const at = Math.round((1 + 5 * c.drink.art.score) * mul); tip += at; addGFloat(g.slot, 40, `+${at} art tip`, '#fbf4e6', 13); }
     if (tier('pastry') && ev.stars >= 4) { coins += 2; addGFloat(g.slot, 30, '+2 pastry', '#e0b060', 13); }
     if (typeof farmOnServe === 'function') { try { tip += farmOnServe(g, ev, mul); } catch (e) {} }
-    try { tip += campTip(g, c, mul); } catch (e) {}                 // camp arts: bigger art tips (camps.js)   // partner bean: origin tip, trust, certificates
+    try { tip += campTip(g, c, mul); } catch (e) {}
+    try { tip += gpTip(g, c, tip); } catch (e) {}                   // plaques and fame (cup.js)                 // camp arts: bigger art tips (camps.js)   // partner bean: origin tip, trust, certificates
     const points = Math.round((ev.q * 100 + sp * 40 + (c.drink.art ? c.drink.art.score * 30 : 0)) * mul);
     xp = [0, -8, 1, 6, 10, 14][ev.stars] + (c.drink.art && c.drink.art.score > 0.8 ? 3 : 0);
     if (combo >= 2) { const b = (combo - 1) * 4; coins += b; G.res.combos = Math.max(G.res.combos || 0, combo); addGFloat(g.slot, 62, `Combo ×${combo}`, '#b9a6ff', 16); SFX.play('combo'); }
@@ -2264,7 +2265,7 @@ function jnCheck() {
   if (any) save();
   jnDot();
 }
-function jnDot() { const b = $('menuBtn'); if (b) b.classList.toggle('jnDot', jnClaimable()); const j = document.querySelector('[data-go="journey"]'); if (j) j.classList.toggle('jnDot', jnClaimable()); }
+function jnDot() { const b = $('menuBtn'); if (b) b.classList.toggle('jnDot', jnClaimable()); navPaint(); }
 setInterval(jnCheck, 1000);
 
 // ---------- mission rows ----------
@@ -2297,6 +2298,7 @@ function jnGo(go) {
   if (go === 'shop') { openShop(); return; }
   if (go === 'farms') { openPantry(); return; }
   if (go === 'camps') { campTab = 'camps'; openCamps(); return; }
+  if (go === 'cup' || go === 'wall') { gpTab = go === 'wall' ? 'wall' : 'cup'; openCup(); return; }
   if (go === 'art') { if (G.running && !G.practice) { closeSheet(); toast('Pour latte art for a guest, or practice after the shift'); return; } closeSheet(); openArtPractice(); return; }
   if (G.running) { closeSheet(); return; }
   startShift();
@@ -2384,10 +2386,10 @@ function openJourney(focus) {
   }).join('');
   openSheet(`<div class="jnMapHd"><span class="k">THE BARISTA JOURNEY</span><h2>Stage ${Math.min(cur, n)} of ${n}</h2><p class="note">Tap a stage to see its missions, chest and what it unlocks.</p></div>
     <div class="jnMapWrap" id="jnMapWrap"><svg viewBox="0 0 ${W} ${H}" class="jnMapSvg" aria-label="Journey map">
-      <path d="${d}" class="jnRoad"/><path d="${done}" class="jnRoadDone"/>${nodes}</svg></div>
-    <button class="big warm" id="jnHome">Back to the café</button>`, false);
+      <path d="${d}" class="jnRoad"/><path d="${done}" class="jnRoadDone"/>${nodes}</svg></div>`, false);
+  navSet('journey');
   document.querySelectorAll('[data-jst]').forEach(g => { const go = () => { SFX.play('pop'); openStage(+g.dataset.jst); }; g.onclick = go; g.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') go(); }; });
-  $('jnHome').onclick = () => openHome();
+  if ($('jnHome')) $('jnHome').onclick = () => openHome();
   const wrap = $('jnMapWrap'), focusN = focus || cur;
   requestAnimationFrame(() => { try { const [, fy] = pos(focusN), sv = wrap.querySelector('svg'), sc = (sv && sv.clientWidth || wrap.clientWidth) / W; wrap.scrollTop = Math.max(0, fy * sc - wrap.clientHeight / 2); } catch (e) {} });
 }
@@ -2400,10 +2402,10 @@ function openStage(n) {
     <h3>Missions</h3><div class="jnList">${ms.map(mm => isCur || cl ? jnRow(mm, { noAct: !isCur }) : `<div class="jnRow locked"><span class="jnCk"></span><span class="jnTx"><b>${mm.t}</b><small><span class="pill">+${mm.c}</span> <span class="pill xpP">${mm.x} XP</span></small></span></div>`).join('')}
       ${isCur ? jnGateRow(s) : `<div class="jnRow locked gate"><span class="jnCk"></span><span class="jnTx"><b>Reach level ${s.lv}${s.rep ? ` with a ${s.rep} café rating` : ''}</b><small>opens the chest</small></span></div>`}</div>
     <div class="jnRow chest"><span class="jnIc">${JN_ICON.chest()}</span><span class="jnTx"><b>Stage chest: ${s.chest} coins</b><small>and the "${s.name}" badge</small></span></div>
-    <div class="pair" style="margin-top:12px"><button class="big warm" id="jnBackMap">Back to the map</button>${isCur ? '<button class="big" id="jnHome2">Home</button>' : ''}</div>`, false);
+    <div class="pair" style="margin-top:12px"><button class="big warm" id="jnBackMap">Back to the map</button>${isCur ? `<button class="big" id="jnHome2">${navRunning() ? 'Back to the bar' : 'Open the café'}</button>` : ''}</div>`, false);
   jnBind(() => openStage(n));
   $('jnBackMap').onclick = () => { SFX.play('swoosh'); openJourney(n); };
-  if ($('jnHome2')) $('jnHome2').onclick = () => openHome();
+  if ($('jnHome2')) $('jnHome2').onclick = () => navPlay();
 }
 // Missions on the Pause card: up to two still open in the current stage.
 function jnPauseRows() {
@@ -2950,7 +2952,7 @@ const CAMPS = [
     hi: 'Let the wing breathe before the neck.' },
   { id: 'etch', n: 'Etch Studio', col: '#7a5ab8', coach: 'Karla Mendiola', face: 'karla', city: 'Quezon City', pic: 'camp-etch', lv: 17, fee: 1400, arts: ['ripple', 'bear', 'elephant'],
     hi: 'Milk is the canvas. The pick is the brush.' },
-  { id: 'champ', n: 'Champions\' Camp', col: '#b8860b', coach: 'Teo Banaag', face: 'teo', city: 'Iloilo', pic: 'camp-champ', lv: 20, fee: 2000, arts: ['unicorn', 'seahorse', 'foam3d'], needGrad: 3,
+  { id: 'champ', n: 'Champions\' Camp', col: '#b8860b', coach: 'Teo Banaag', face: 'teo', city: 'Iloilo', pic: 'camp-champ', lv: 20, fee: 2000, arts: ['unicorn', 'seahorse', 'foam3d'], needCup: 'city',
     hi: 'Every champion was once a nervous beginner.' }
 ];
 const CAMP = Object.fromEntries(CAMPS.map(c => [c.id, c]));
@@ -3127,17 +3129,32 @@ function openCampsLocked() {
     ${g.modeOk ? '' : '<button class="big warm" id="cpMode">Change difficulty</button>'}</div>`, false);
   if ($('cpMode')) $('cpMode').onclick = () => openSettings();
 }
-function campOpen(c) { return S.lvl >= c.lv && (!c.needGrad || campGradCount() >= c.needGrad); }
+function campLv(c) { return c.id === 'petal' && S.gpc && S.gpc.beat && S.gpc.beat.nena ? 6 : c.lv; }          // Nena's recommendation (cup.js)
+function campFee(c) { return c.id === 'etch' && S.gpc && S.gpc.beat && S.gpc.beat.karla ? Math.round(c.fee * 0.9) : c.fee; }   // Karla's letter
+function campOpen(c) { return S.lvl >= campLv(c) && (!c.needGrad || campGradCount() >= c.needGrad) && (!c.needCup || !!(S.gpc && S.gpc.won && S.gpc.won[c.needCup])); }
+function campWhy(c) { return S.lvl < campLv(c) ? `Opens at level ${campLv(c)}` : c.needCup ? 'Opens after you win the City Cup' : `Opens after ${c.needGrad} camp certificates`; }
 
 // ---------- the pour ----------
+// Every camp art pours like the heart, tulip and rosetta (his ask): same cup, fill the base in the centre, tip the phone
+// toward the pitcher while you pour and bring it back to level on the finishing move. Only the pattern and the moment you
+// level change. The face arts (bear, elephant) and the full-cup arts (ripple web, 3D foam art) pour into a level cup.
+const CAMP_FLAT = ['bear', 'elephant'];
+function campNoTilt(k) { const d = CART[k]; return !d || !!d.full || CAMP_FLAT.includes(k); }
+function campLevelAt(d) { const pi = d.moves.findIndex(m => m.k === 'pull'); if (pi >= 0) return pi; const p = d.moves.map((m, i) => !m.tool ? i : -1).filter(i => i >= 0);
+  const tr = p.find(i => d.moves[i].k === 'trace' && i > 0); return tr != null ? tr : p[p.length - 1]; }
+function campLastPour(d) { let L = -1; d.moves.forEach((m, i) => { if (!m.tool) L = i; }); return L; }
+function campTiltNow() { return artSensor.rg; }                   // phone upright, right side down = tipped toward the pitcher
 // called by artStart (art.js) when the chosen art is a camp art
 function campPourStart() {
   const a = art, el = $('artBox'), d = CART[a.target];
   a.camp = { k: a.target, def: d, ph: 'base', mi: 0, res: d.moves.map(() => ({ c: 0, s: 0 })), fill: 0, baseRel: null, t: 0, mt: 0, idle: 0, inp: { down: false, u: 0, v: 0 }, prev: false,
-    pullOk: false, ghost: mode() === 'easy', pro: mode() === 'pro', msg: '', trail: [], img: {}, lastImg: null, wasDown: false };
+    pullOk: false, ghost: mode() === 'easy', pro: mode() === 'pro', msg: '', trail: [], img: {}, lastImg: null, wasDown: false,
+    tilt: !campNoTilt(a.target), sensor: artSensor.has, tiltT: 0, tiltGood: 0, tiltPeak: 0, tiltNow: null, t0: null, t1: null, lvAt: campLevelAt(d), lastPour: campLastPour(d) };
+  a.knocks = 0; a.settle = 0; a.slosh = [0, 0];
   a.stage = 'pour'; a.final = null; a.reveal = null;
   el.innerHTML = `<div class="artHud"><div><b>${d.n}</b> <span id="artStep"></span></div><div class="artFill"><i id="artFillBar"></i></div></div>
-    <canvas id="artCv2"></canvas><div class="artBtns"><span class="note" id="cpTool"></span></div>`;
+    <canvas id="artCv2"></canvas><div class="artBtns"><button id="artTap" class="ghost">Tap the cup</button><span class="note" id="cpTool"></span></div>`;
+  $('artTap').onclick = () => artKnock();
   const cv = $('artCv2'), dpr = Math.min(2, window.devicePixelRatio || 1);
   const r = cv.getBoundingClientRect(); cv.width = Math.max(200, r.width * dpr); cv.height = Math.max(200, r.height * dpr);
   a.cv = cv; a.dpr = dpr;
@@ -3155,6 +3172,11 @@ const cDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function campBaseZone(d) { return d.full ? [0.6, 0.78] : ART_BASE; }
 function campStep(dt) {
   const a = art, C = a.camp, d = C.def, I = C.inp, went = I.down && !C.prev, left = !I.down && C.prev; C.prev = I.down; C.t += dt; C.mt += dt;
+  a.slosh[0] += (artSensor.tx - a.slosh[0]) * Math.min(1, dt * 5); a.slosh[1] += (artSensor.ty - a.slosh[1]) * Math.min(1, dt * 5); if (a.settle > 0) a.settle = Math.max(0, a.settle - dt * 1.5);
+  if (!C.sensor && artSensor.has) C.sensor = true;
+  if (C.tilt && C.sensor && artSensor.has) { const tl = campTiltNow(); C.tiltNow = tl; C.tiltPeak = Math.max(tl, (C.tiltPeak || 0) - dt * 20);   // short grace, like the classic arts
+    const pouring = I.down && (C.ph === 'base' || (C.ph === 'move' && !d.moves[C.mi].tool && C.mi < C.lvAt));
+    if (pouring) { C.tiltT += dt; if (tl >= ART_TIP[0] && tl <= ART_TIP[1]) C.tiltGood += dt; } }
   let msg = '';
   if (C.ph === 'base') {
     const Z = campBaseZone(d);
@@ -3211,7 +3233,10 @@ function campStep(dt) {
 }
 function campDense(path) { const o = []; for (let i = 0; i < path.length - 1; i++) { const a = path[i], b = path[i + 1], n = Math.max(2, Math.ceil(cDist(a, b) / 0.05)); for (let j = 0; j < n; j++) o.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]); } o.push(path[path.length - 1]); return o; }
 function campNext() {
-  const a = art, C = a.camp; if (C.ph === 'base') { C.ph = 'move'; C.mi = 0; } else C.mi++;
+  const a = art, C = a.camp;
+  if (C.tilt && C.sensor && C.ph === 'move' && C.mi === C.lastPour) C.t1 = artSensor.has ? campTiltNow() : null;   // level by the end of the last pour
+  if (C.ph === 'base') { C.ph = 'move'; C.mi = 0; } else C.mi++;
+  if (C.tilt && C.sensor && C.mi === C.lvAt && C.t0 == null) C.t0 = C.tiltPeak;                                      // still tipped as the finishing move starts
   C.mt = 0; C.idle = 0; C.beat = 0; C.beatT = null; C.beatHit = false; C.flip = null; C.wdir = 0; C.lane = 0; C.tr = null; C.trHit = null; C.trail = []; C.pStart = null; C.dStart = null; C.prev = false;
   C.inp.down = false;                                       // every move starts with a fresh press
   if (C.mi >= C.def.moves.length) campFinish();
@@ -3224,6 +3249,13 @@ function campScore(a) {
   const hasPull = d.moves.some(m => m.k === 'pull'); if (hasPull && !C.pullOk) flaws.push([0.55, 'No pull-through, so it stayed blurry and round. Drag from right to left at the end.']);
   const avg = scores.length ? scores.reduce((x, y) => x + y, 0) / scores.length : 1;
   let score = avg * (baseOk ? 1 : 0.85) * (hasPull && !C.pullOk ? 0.6 : 1);
+  if (C.tilt && C.sensor && C.tiltT > 0.8) {                // the tilt, scored like the heart, tulip and rosetta
+    const fr = C.tiltGood / C.tiltT, fin = hasPull ? 'pull-through' : 'last pour';
+    if (fr < 0.35) { score *= 0.8; flaws.push([0.78, 'The cup stayed level while you poured, so the milk never pooled and the art came out thin. Tip the phone toward the pitcher (right side down) as you pour.']); }
+    else if (C.t0 != null && C.t0 < ART_LEVEL) { score *= 0.92; flaws.push([0.85, `You levelled the cup too early, so the art spread flat. Keep it tipped until the ${fin}, then level it.`]); }
+    else if (C.t1 != null && C.t1 > Math.max(ART_LEVEL, (C.t0 || 0) * 0.5)) { score *= 0.9; flaws.push([0.8, `The cup was still tipped at the end of the ${fin}, so the art slid to one side. Bring the phone back to level as you finish.`]); }
+  }
+  score += (a.knocks > 0 ? 0.02 : 0) + (gpPitcher() ? 2 : tier('pitcher')) * 0.02;   // tapping the cup and a better pitcher help, like the classic arts
   if (mode() === 'easy') score = Math.min(1, score * 1.06 + 0.03);
   score = clamp(score, 0.05, 1);
   const worst = flaws.sort((x, y) => x[0] - y[0])[0], ok = score >= 0.35 && scores.every(s => s > 0);
@@ -3240,6 +3272,7 @@ function campResult() {
   const a = art; if (!a) return; a.stage = 'done'; const res = a.res, el = $('artBox'), d = CART[res.pattern];
   const pic = `<div class="cpPic">${campSvg(d.paint(res.res), true)}</div>`;
   const ctx = a.campCtx;                                    // a camp drill or test (set by campDrill / campTest)
+  if (ctx && ctx.cup) { gpPoured(ctx.cup, res, el); return; }   // a Golden Pitcher Cup round (cup.js)
   const head = res.art ? `${d.n} ${Math.round(res.score * 100)}%` : `${d.n} that didn't form`;
   if (ctx && ctx.test) {
     ctx.scores.push(res.art ? res.score : 0.1);
@@ -3269,18 +3302,23 @@ function campDraw() {
   const a = art, C = a.camp, cv = a.cv, x = cv.getContext && cv.getContext('2d'); if (!x) return;
   const g = campGeo(), R = g.R; x.clearRect(0, 0, g.w, g.h);
   x.fillStyle = '#efe6d6'; x.beginPath(); x.arc(g.cx, g.cy, R * 1.32, 0, 7); x.fill();
-  x.fillStyle = '#fbf8f2'; x.beginPath(); x.arc(g.cx, g.cy, R * 1.1, 0, 7); x.fill(); x.strokeStyle = '#d9cfbf'; x.lineWidth = R * 0.03; x.stroke();
+  const CL = gpCupLook();                                 // the latte cup you serve in (cup.js)
+  x.fillStyle = CL.body; x.beginPath(); x.arc(g.cx, g.cy, R * 1.1, 0, 7); x.fill(); x.strokeStyle = CL.rim; x.lineWidth = R * (CL.gold ? 0.05 : 0.03); x.stroke();
   const turnE = a.final ? (a.reveal == null ? 1 : a.reveal) : 0, phi = Math.PI * (1 - turnE);   // handle left while pouring, right when served
-  x.fillStyle = '#fbf8f2'; x.beginPath(); x.ellipse(g.cx + Math.cos(phi) * R * 1.22, g.cy + Math.sin(phi) * R * 1.22, R * 0.16, R * 0.3, phi, 0, 7); x.fill(); x.stroke();
+  x.fillStyle = CL.body; x.beginPath(); x.ellipse(g.cx + Math.cos(phi) * R * 1.22, g.cy + Math.sin(phi) * R * 1.22, R * 0.16, R * 0.3, phi, 0, 7); x.fill(); x.stroke();
   const lvl = 0.55 + C.fill * 0.45, sr = R * (0.78 + lvl * 0.22), b0 = clamp(C.fill / 0.5, 0, 1);
   x.save(); x.beginPath(); x.arc(g.cx, g.cy, sr, 0, 7); x.clip();
   const cg = x.createRadialGradient(g.cx, g.cy, sr * 0.2, g.cx, g.cy, sr);
   cg.addColorStop(0, `rgb(${110 + b0 * 40},${62 + b0 * 30},${34 + b0 * 22})`); cg.addColorStop(0.75, `rgb(${128 + b0 * 30},${76 + b0 * 24},${40 + b0 * 18})`); cg.addColorStop(1, '#c49a6c');
   x.fillStyle = cg; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2);
+  const sl = a.slosh || [0, 0], sg2 = x.createLinearGradient(g.cx - sl[0] * sr, g.cy - sl[1] * sr, g.cx + sl[0] * sr, g.cy + sl[1] * sr);
+  sg2.addColorStop(0, 'rgba(0,0,0,0.22)'); sg2.addColorStop(1, 'rgba(255,255,255,0.1)'); x.fillStyle = sg2; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2);
+  if (C.sensor && C.tilt && !a.final && b0 > 0.05) { const m = Math.hypot(sl[0], sl[1]); if (m > 0.05) { const px = g.cx + sl[0] / m * sr * 0.55, py = g.cy + sl[1] / m * sr * 0.55;   // milk pooling on the low side
+    const pg = x.createRadialGradient(px, py, 0, px, py, sr * 0.7); pg.addColorStop(0, `rgba(235,210,175,${Math.min(0.35, m * 0.5) * b0})`); pg.addColorStop(1, 'rgba(235,210,175,0)'); x.fillStyle = pg; x.fillRect(g.cx - sr, g.cy - sr, sr * 2, sr * 2); } }
   // the art: upright frame, turned so its top points right while pouring
   const rot = Math.PI / 2 * (1 - turnE), res = a.final ? a.res.res : C.res, svg = campSvg(C.def.paint(res)), im = campImgFor(svg);
   if (im && im.ok) C.lastImg = im; const use = C.lastImg;
-  x.save(); x.translate(g.cx, g.cy); x.rotate(rot);
+  x.save(); x.translate(g.cx + (a.final ? 0 : sl[0] * R * 0.13), g.cy + (a.final ? 0 : sl[1] * R * 0.13)); x.rotate(rot);
   const S2 = sr * 84 / 33 * 0.98;
   if (a.final && a.res && !a.res.spec.pull && C.def.moves.some(m => m.k === 'pull') && 'filter' in x) x.filter = 'blur(2px)';
   if (use) x.drawImage(use, -S2 / 2, -S2 / 2, S2, S2);
@@ -3288,7 +3326,16 @@ function campDraw() {
   if (C.ghost && !a.final) { const gi = campImgFor(campSvg(C.def.paint(campPerfect(C.k)))); if (gi && gi.ok) { x.globalAlpha = 0.18; x.drawImage(gi, -S2 / 2, -S2 / 2, S2, S2); x.globalAlpha = 1; } }
   x.restore();
   if (!a.final) campGuides(x, g, sr);
+  if (a.settle > 0) { x.strokeStyle = `rgba(255,255,255,${a.settle * 0.5})`; x.lineWidth = 3; x.beginPath(); x.arc(g.cx, g.cy, sr * (1 - a.settle * 0.3), 0, 7); x.stroke(); }
   x.restore();
+  if (C.sensor && !a.final && (C.tilt ? C.tiltNow != null : artSensor.has)) {   // the level gauge, as on the classic arts
+    const tn = C.tilt ? C.tiltNow : campTiltNow(), yb = g.cy - R * 1.5, bw = R * 1.6, bx = g.cx - bw / 2, bh = R * 0.07, lo = -10, hi = 45, X = dd => bx + bw * clamp((dd - lo) / (hi - lo), 0, 1);
+    const lev = !C.tilt || (C.ph === 'move' && C.mi >= C.lvAt), z = lev ? [-ART_LEVEL, ART_LEVEL] : ART_TIP, okk = tn >= z[0] && tn <= z[1];
+    x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(bx, yb, bw, bh); x.fillStyle = '#3fd0a0'; x.fillRect(X(z[0]), yb, X(z[1]) - X(z[0]), bh);
+    x.fillStyle = okk ? '#3fd0a0' : '#ffd27a'; x.beginPath(); x.arc(X(tn), yb + bh / 2, bh * 1.1, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 2; x.stroke();
+    x.font = `${Math.round(R * 0.1)}px sans-serif`; x.textAlign = 'center'; x.fillStyle = okk ? '#a8f0d4' : '#fff6e6';
+    x.fillText(!C.tilt ? (okk ? 'Cup level ✓' : 'Keep the cup level for this one') : lev ? (okk ? 'Level ✓' : 'Level the phone as you finish') : okk ? 'Cup tipped ✓' : 'Tip the phone: right side down', g.cx, yb - bh * 0.9); x.textAlign = 'start';
+  }
   if (C.ph === 'base' && !a.final) {                         // where to let go of the base
     const Z = campBaseZone(C.def), yb = g.cy + R * 1.45, bw = R * 1.6, bx = g.cx - bw / 2, bh = R * 0.09;
     x.fillStyle = 'rgba(255,255,255,0.18)'; x.fillRect(bx, yb, bw, bh); x.fillStyle = '#3fd0a0'; x.fillRect(bx + bw * Z[0] / 0.85, yb, bw * (Z[1] - Z[0]) / 0.85, bh);
@@ -3325,7 +3372,8 @@ function campGuides(x, g, sr) {
 function campToolDraw(x, g, sx, sy, k) {
   const s = g.R / 150; x.save();
   if (k === 'pitcher') { const tx = sx + 34 * s, ty = sy - 78 * s; x.strokeStyle = 'rgba(255,252,245,0.95)'; x.lineWidth = 9 * s; x.lineCap = 'round'; x.beginPath(); x.moveTo(tx, ty); x.quadraticCurveTo(sx + 4 * s, ty + 20 * s, sx, sy); x.stroke();
-    x.translate(tx, ty); x.rotate(0.15); x.scale(1.25, 1.25); x.globalAlpha = 0.85; const gr = x.createLinearGradient(8 * s, 0, 52 * s, 0); gr.addColorStop(0, '#f4f7f9'); gr.addColorStop(0.5, '#c9d1d6'); gr.addColorStop(1, '#9aa4ab'); x.fillStyle = gr;
+    gpSparks(x, sx, sy, s, performance.now() / 1000); const TP = gpPitcher(), PCc = TP ? TP.pc : ['#f4f7f9', '#c9d1d6', '#9aa4ab'];
+    x.translate(tx, ty); x.rotate(0.15); x.scale(1.25, 1.25); x.globalAlpha = 0.85; const gr = x.createLinearGradient(8 * s, 0, 52 * s, 0); gr.addColorStop(0, PCc[0]); gr.addColorStop(0.5, PCc[1]); gr.addColorStop(1, PCc[2]); x.fillStyle = gr;
     x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(10 * s, 2 * s, 14 * s, 10 * s); x.lineTo(46 * s, 10 * s); x.lineTo(50 * s, 62 * s); x.quadraticCurveTo(32 * s, 68 * s, 12 * s, 62 * s); x.lineTo(14 * s, 18 * s); x.quadraticCurveTo(6 * s, 8 * s, 0, 0); x.fill(); }
   else if (k === 'pick') { x.strokeStyle = '#d9dee3'; x.lineWidth = 4 * s; x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + 50 * s, sy - 70 * s); x.stroke(); x.fillStyle = '#7a4a2a'; x.fillRect(sx + 40 * s, sy - 100 * s, 12 * s, 34 * s); }
   else if (k === 'sauce') { x.fillStyle = '#4a2412'; x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + 14 * s, sy - 26 * s); x.lineTo(sx + 40 * s, sy - 90 * s); x.lineTo(sx + 70 * s, sy - 78 * s); x.lineTo(sx + 26 * s, sy - 20 * s); x.fill(); }
@@ -3350,8 +3398,8 @@ function campStatus(c) {
   const g = S.camps.grad[c.id], en = S.camps.enr[c.id];
   if (g) return `<span class="cpBadge t${g}">${CAMP_TIERS[g]} graduate</span>`;
   if (en) return `<span class="cpBadge">Enrolled · ${c.arts.filter(campPassed).length} of ${c.arts.length} arts passed</span>`;
-  if (!campOpen(c)) return `<span class="cpBadge off">${S.lvl < c.lv ? `Opens at level ${c.lv}` : `Opens after ${c.needGrad} camp certificates`}</span>`;
-  return `<span class="cpBadge buy">${c.fee.toLocaleString()} coins to enroll</span>`;
+  if (!campOpen(c)) return `<span class="cpBadge off">${campWhy(c)}</span>`;
+  return `<span class="cpBadge buy">${campFee(c).toLocaleString()} coins to enroll</span>`;
 }
 function openCamps() {
   if (!featOn('camps')) { openHome(); return; }
@@ -3374,7 +3422,7 @@ function openCampPage(id) {
   openSheet(`<button class="ghost" id="cpBack">‹ All camps</button>
     <div class="cpHero" style="--cc:${c.col}"><img src="${CAMP_IMG}${c.pic}.jpg" alt="${c.n} camp portrait" class="${g ? '' : 'cpLocked'}"><div><span class="k">BARISTA CAMP</span><h2>${c.n}</h2><p>Coach ${c.coach}, ${c.city}</p></div></div>
     <div class="cpCoach">${campFace(c.face)}<p>“${c.hi}”</p></div>
-    ${en ? '' : campOpen(c) ? `<button class="big" id="cpEnroll" ${S.coins < c.fee || run ? 'disabled' : ''}>Enroll for ${c.fee.toLocaleString()} coins</button><p class="note">${run ? 'Enroll between shifts.' : S.coins < c.fee ? `You need ${(c.fee - S.coins).toLocaleString()} more coins.` : 'You can drill as often as you like. Tests are free.'}</p>` : `<p class="note">${S.lvl < c.lv ? `Opens at level ${c.lv}.` : `Opens after you earn ${c.needGrad} camp certificates.`}</p>`}
+    ${en ? '' : campOpen(c) ? `<button class="big" id="cpEnroll" ${S.coins < campFee(c) || run ? 'disabled' : ''}>Enroll for ${campFee(c).toLocaleString()} coins</button><p class="note">${run ? 'Enroll between shifts.' : S.coins < campFee(c) ? `You need ${(campFee(c) - S.coins).toLocaleString()} more coins.` : 'You can drill as often as you like. Tests are free.'}</p>` : `<p class="note">${campWhy(c)}.</p>`}
     ${run && en ? '<p class="note">Drills and tests open between shifts.</p>' : ''}
     <h3>${c.arts.length} arts to learn</h3><div class="cpArts2">${rows}</div>
     <p class="note">${g ? `You graduated with ${CAMP_TIERS[g]}. Retake any test to raise it.` : `Graduate with Gold to get the gold-rim ${c.n} latte cup. Every graduate gets the camp portrait.`}</p>`, false);
@@ -3385,8 +3433,8 @@ function openCampPage(id) {
   document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => campPour(b.dataset.ct, { camp: id, k: b.dataset.ct, test: true, scores: [] }));
 }
 function campEnroll(id) {
-  const c = CAMP[id]; if (!campsUnlocked() || S.camps.enr[id] || !campOpen(c) || S.coins < c.fee || featInShift()) return;
-  S.coins -= c.fee; S.camps.enr[id] = Date.now(); save(); if (SFX.play) SFX.play('register'); updateTop(); toast(`Enrolled in ${c.n}`, 'good'); if (typeof bcStatsSync === 'function') bcStatsSync();
+  const c = CAMP[id]; if (!campsUnlocked() || S.camps.enr[id] || !campOpen(c) || S.coins < campFee(c) || featInShift()) return;
+  S.coins -= campFee(c); S.camps.enr[id] = Date.now(); save(); if (SFX.play) SFX.play('register'); updateTop(); toast(`Enrolled in ${c.n}`, 'good'); if (typeof bcStatsSync === 'function') bcStatsSync();
   openCampPage(id);
 }
 function openCampWatch(k) {
@@ -3394,6 +3442,7 @@ function openCampWatch(k) {
   openSheet(`<button class="ghost" id="cpBack">‹ ${c.n}</button><div class="cpCoach">${campFace(c.face)}<p>Coach ${c.coach} pours the ${d.n.toLowerCase()} for you, one move at a time.</p></div>
     <div class="cpDemo" id="cpDemo"></div><ol class="cpHow">${d.how.map(s => `<li>${s}</li>`).join('')}</ol>
     <p class="note">While you pour, the cup is turned with its top to the right, like the classic arts. It turns upright when served.</p>
+    <p class="note">${campNoTilt(k) ? 'This one pours into a level cup: keep the phone flat the whole time.' : `On a phone, tip it toward the pitcher (right side down) while you fill the centre and pour, then bring it back to level on the ${d.moves.some(m => m.k === 'pull') ? 'pull-through' : 'last pour'}.`}</p>
     <button class="big" id="cpDrill">Drill it now</button>`, false);
   campDemo($('cpDemo'), k, true);
   $('cpBack').onclick = () => openCampPage(c.id); $('cpDrill').onclick = () => campPour(k, { camp: c.id, k });
@@ -3402,6 +3451,7 @@ function openCampWatch(k) {
 function campPour(k, ctx) {
   if (featInShift()) { toast('Drills and tests open between shifts.'); return; }
   if (!campsUnlocked()) { openCamps(); return; }
+  try { artAskMotion(); } catch (e) {}                    // tilt sensors on, as the art intro does (asks on iPhone)
   closeSheet(); openArt(null, null, k, true); art.campCtx = ctx; art.target = k; artStart();
 }
 function campTestDone(ctx) {
@@ -3430,7 +3480,7 @@ function campGraduated(c, tier, was) {
 function campCert(c, tier) {
   const dt = new Date(S.camps.gradAt[c.id] || Date.now()).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
   return `<div class="cpCert t${tier}" style="--cc:${c.col}"><div class="cpSeal">${CAMP_TIERS[tier][0]}</div><span class="k">BARISTA CITY · ${c.n.toUpperCase()}</span>
-    <h3>Certificate of ${CAMP_TIERS[tier]}</h3><p>This certifies that <b>${(S.brag && S.brag.name) || 'our barista'}</b> has completed ${c.n} and can pour ${c.arts.map(a => CART[a].n.toLowerCase()).join(', ')}.</p>
+    <h3>Certificate of ${CAMP_TIERS[tier]}</h3><p>This certifies that <b>${(S.settings && S.settings.name) || 'our barista'}</b> has completed ${c.n} and can pour ${c.arts.map(a => CART[a].n.toLowerCase()).join(', ')}.</p>
     <div class="cpSign"><span>Coach ${c.coach}</span><small>${dt}</small></div></div>`;
 }
 function openCampCerts() {
@@ -3453,7 +3503,7 @@ function campCup(c, gold) {
     <g transform="translate(70 35) scale(.62 .2) translate(-42 -42)" fill="${CW}">${CART[c.arts[0]].paint(campPerfect(c.arts[0]))}</g>${gold ? `<path d="M30 60 q40 20 80 0" stroke="url(#${id}g)" stroke-width="2.5" fill="none"/>` : ''}</svg>`;
 }
 function openCampCups() {
-  openSheet(`<h2>Barista camps</h2>${campTabs('cups')}<p class="note">Each camp gives its own porcelain latte cup. Graduate with Gold for the gold rim. Serving in your cups comes with the café wall in the next update.</p>
+  openSheet(`<h2>Barista camps</h2>${campTabs('cups')}<p class="note">Each camp gives its own porcelain latte cup. Graduate with Gold for the gold rim. Pick the cup you serve in on the café wall of the Golden Pitcher Cup.</p>
     <div class="cpCups">${CAMPS.map(c => { const t = S.camps.grad[c.id]; return `<figure class="${t ? '' : 'cpLock'}">${t ? campCup(c, t >= 3) : '<span>?</span>'}<figcaption>${c.n}${t >= 3 ? ' · gold rim' : ''}</figcaption></figure>`; }).join('')}</div>`, false);
   campBindTabs();
 }
@@ -3496,40 +3546,604 @@ CAMP_READY = true;
 document.querySelectorAll('[data-go="camps"]').forEach(b => { b.style.display = featOn('camps') ? '' : 'none'; });
 function campExpose() {                                           // test hooks (pause.js calls this after window.__bc exists)
   try { Object.defineProperty(window.__bc || (window.__bc = {}), 'art', { get: () => art, configurable: true }); } catch (e) {}
-  Object.assign(window.__bc || (window.__bc = {}), { CAMPS, CART, campPourStart, campStep, campInput, campNext, campScore, campFinish, openCamps, openCampPage, campEnroll, campPour, campTestDone, campTip, campOrderArts, campCanPour, campPerfect, campSnap, campInit, campGate, campsUnlocked });
+  Object.assign(window.__bc || (window.__bc = {}), { CAMPS, CART, campPourStart, campStep, campInput, campNext, campScore, campNoTilt, campLevelAt, campFinish, openCamps, openCampPage, campEnroll, campPour, campTestDone, campTip, campOrderArts, campCanPour, campPerfect, campSnap, campInit, campGate, campsUnlocked });
+}
+// ---------------- The Golden Pitcher Cup: an invented latte art competition against invented rival baristas ----------------
+// Phase 2 of the camps (same early access as the camps: featOn('camps')). Four cup levels, six rivals, three rounds,
+// a judges' card, trophies, real-look plaques, latte cups you serve in, trophy milk pitchers and Fame.
+var GP_READY = false;
+const GP_LV = [
+  { id: 'brgy', n: 'Barangay Cup', lv: 8, fee: 100, win: 300, trophy: 'Bronze', col: '#c98a4b', rivals: ['nena', 'mika'], skill: 0.70, fame: 10 },
+  { id: 'city', n: 'City Cup', lv: 12, fee: 250, win: 700, trophy: 'Silver', col: '#b9c2c8', rivals: ['jun', 'karla'], skill: 0.78, fame: 25, plaque: 'city' },
+  { id: 'reg', n: 'Regional Cup', lv: 16, fee: 500, win: 1500, trophy: 'Gold', col: '#f2b632', rivals: ['paolo'], skill: 0.85, fame: 50, plaque: 'reg' },
+  { id: 'nat', n: 'National final', lv: 20, fee: 900, win: 3000, trophy: 'Golden Pitcher', col: '#ffd76a', rivals: ['teo'], skill: 0.91, fame: 100, plaque: 'nat' }
+];
+const GPL = Object.fromEntries(GP_LV.map(l => [l.id, l]));
+const GP_RIV = [
+  { k: 'nena', n: 'Nena Basa', city: 'Baguio', sig: 'heartin', q: 'A good heart is quiet. Pour slower, anak.', win: 'Your hearts are calm. That is rare. Here, my letter for Mika at Petal School.', lose: 'You rushed it. A heart forms when you let it.',
+    gift: 'Petal School opens for you now, three levels early.' },
+  { k: 'mika', n: 'Mika Lualhati', city: 'Lipa, Batangas', sig: 'tulip8', q: 'Seven layers or it didn\'t happen.', win: 'Fine, fine. You earned it. My friends at Baraco Hill will send you something.', lose: 'Count your layers. I counted mine.',
+    gift: 'Baraco Hill sends you a free bag of Barako beans (300 coins if you don\'t have farm partners yet).' },
+  { k: 'jun', n: 'Jun Salcedo', city: 'Davao', sig: 'leaf', q: 'Speed is part of the art. The guest is waiting.', win: 'Fast and clean. Take my pace tip: never stop moving between cups.', lose: 'Too slow. The judges noticed.',
+    gift: 'His pace tip: your Pace score in the cup goes up for good.' },
+  { k: 'karla', n: 'Karla Mendiola', city: 'Quezon City', sig: 'ripple', q: 'Milk is the canvas. The pick is the brush.', win: 'You have an artist\'s hand. Come draw with me at Etch Studio.', lose: 'Your lines wobbled. Steady the wrist.',
+    gift: 'Her letter takes 10% off the Etch Studio fee.' },
+  { k: 'paolo', n: 'Paolo Dagohoy', city: 'Cebu', sig: 'swan', q: 'Let the wing breathe before the neck.', win: 'That swan flew. Brevora asked me to pass you this.', lose: 'Your wing was crowded. Give it room.',
+    gift: 'Brevora sponsors you with 1,000 coins.' },
+  { k: 'teo', n: 'Teo Banaag', city: 'Iloilo', sig: 'crown', q: 'Every champion was once a nervous beginner.', win: 'Champion. I knew it the day you walked into my camp.', lose: 'Close. Come back stronger. I will be here.',
+    gift: 'The Ember Dragon trophy pitcher is yours.' }
+];
+const GPR = Object.fromEntries(GP_RIV.map(r => [r.k, r]));
+const GP_ROUNDS = ['', 'Set art', 'Free pour', 'Mirror pair'];
+const GP_BARS = ['Shape', 'Symmetry', 'Contrast', 'Clean cup', 'Pace'];
+const GP_DIFF = { Easy: 0, Medium: 8, Hard: 16, Master: 24 };
+// plaques: milestone clubs (cups served) and cup plaques
+const GP_PLQ = [
+  { id: 'p1k', t: '1,000 POUR CLUB', s: 'for serving 1,000 cups', board: 'url(#gpPWal)', plate: 'url(#gpMSilv)', med: 'url(#gpMSilv)', ink: '#2b2f34', head: 'url(#gpMSilv)', panel: 'url(#gpPGlass)', how: 'Serve 1,000 cups', has: () => (S.stats.served || 0) >= 1000, need: () => [S.stats.served || 0, 1000] },
+  { id: 'city', t: 'CITY CUP', s: 'City Cup Champion', board: 'url(#gpPWal)', plate: 'url(#gpMSilv)', med: 'url(#gpMSilv)', ink: '#2b2f34', head: 'url(#gpMSilv)', panel: 'url(#gpPGlass)', how: 'Win the City Cup', has: () => !!S.gpc.won.city },
+  { id: 'reg', t: 'REGIONAL CUP', s: 'Regional Cup Champion', board: 'url(#gpPLac)', plate: 'url(#gpMGold)', med: 'url(#gpMGold)', ink: '#3a2606', head: 'url(#gpMGold)', panel: 'url(#gpPGlass)', how: 'Win the Regional Cup', has: () => !!S.gpc.won.reg },
+  { id: 'p10k', t: '10,000 POUR CLUB', s: 'for serving 10,000 cups', board: 'url(#gpPLac)', plate: 'url(#gpMGold)', med: 'url(#gpMGold)', ink: '#3a2606', head: 'url(#gpMGold)', panel: 'url(#gpPGlass)', how: 'Serve 10,000 cups', has: () => (S.stats.served || 0) >= 10000, need: () => [S.stats.served || 0, 10000] },
+  { id: 'nat', t: 'GOLDEN PITCHER', s: 'National Cup Champion', board: 'url(#gpPLac)', plate: 'url(#gpMGold)', med: 'url(#gpMGold)', ink: '#3a2606', head: 'url(#gpMGold)', panel: 'url(#gpPRed)', how: 'Win the National final', has: () => !!S.gpc.won.nat }
+];
+// trophy pitchers: pour like your best pitcher and leave their own sparks on the latte art screen
+const GP_PITCH = {
+  ember: { n: 'Ember Dragon', short: 'EMBER', pc: ['#4c4c58', '#141317', '#050507', '#000'], ink: '#ffb020', spark: ['#ff7a1a', '#ffcf4a'], trail: 'Fire sparks', how: 'Win the National final', has: () => !!S.gpc.won.nat || !!S.gpc.beat.teo },
+  glaze: { n: 'Gold Glaze Sampaguita', short: 'GLAZE', pc: ['#fff1c0', '#d49b22', '#9a6612', '#6b4508'], ink: '#6b4508', spark: ['#ffe9a3', '#fff'], trail: 'Gold glitter', how: 'Gold in all six camps', has: () => campGradCount(3) >= CAMPS.length, need: () => [campGradCount(3), CAMPS.length] },
+  moon: { n: 'Moon Phoenix', short: 'MOON', pc: ['#ffffff', '#a9b1b9', '#6d747c', '#4a5058'], ink: '#5b4bff', spark: ['#9ff0ff', '#5b4bff'], trail: 'Blue light', how: 'Beat all six rivals', has: () => GP_RIV.every(r => S.gpc.beat[r.k]), need: () => [GP_RIV.filter(r => S.gpc.beat[r.k]).length, 6] },
+  copper: { n: 'Copper Barako', short: 'BARAKO', pc: ['#ffd2b0', '#b8582a', '#70321a', '#4a1e08'], ink: '#4a1e08', spark: ['#6b8f3a', '#b0281a'], trail: 'Coffee leaves', how: 'Join the 10,000 Pour Club', has: () => (S.stats.served || 0) >= 10000, need: () => [S.stats.served || 0, 10000] }
+};
+const GP_PIT_IDS = ['ember', 'glaze', 'moon', 'copper'];
+// drawings from the approved preview: metal gradients, plaques and the four etched pitchers
+const GP_DEFS=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="gpPWal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a4a2a"/><stop offset=".5" stop-color="#5a321b"/><stop offset="1" stop-color="#3e2112"/></linearGradient>
+<linearGradient id="gpPLac" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2c2c30"/><stop offset="1" stop-color="#0b0b0d"/></linearGradient>
+<linearGradient id="gpPRed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a1022"/><stop offset="1" stop-color="#3a0610"/></linearGradient>
+<linearGradient id="gpPGlass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#202226"/><stop offset="1" stop-color="#050506"/></linearGradient>
+<linearGradient id="gpMGold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a5a10"/><stop offset=".25" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#d49b22"/><stop offset=".75" stop-color="#fff1c0"/><stop offset="1" stop-color="#9a6612"/></linearGradient>
+<linearGradient id="gpMSilv" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d747c"/><stop offset=".25" stop-color="#f6f8fa"/><stop offset=".5" stop-color="#a9b1b9"/><stop offset=".75" stop-color="#ffffff"/><stop offset="1" stop-color="#737a82"/></linearGradient>
+<linearGradient id="gpMBlack" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#050507"/><stop offset=".22" stop-color="#4c4c58"/><stop offset=".45" stop-color="#0e0e12"/><stop offset=".72" stop-color="#6a6a78"/><stop offset="1" stop-color="#060608"/></linearGradient>
+<linearGradient id="gpMCop" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6a2e12"/><stop offset=".25" stop-color="#ffb98a"/><stop offset=".5" stop-color="#b8582a"/><stop offset=".75" stop-color="#ffd2b0"/><stop offset="1" stop-color="#70321a"/></linearGradient>
+<linearGradient id="gpFire" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ff4a12"/><stop offset=".5" stop-color="#ffb020"/><stop offset="1" stop-color="#fff2a0"/></linearGradient>
+<linearGradient id="gpMoon" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5b4bff"/><stop offset="1" stop-color="#9ff0ff"/></linearGradient>
+<linearGradient id="gpGloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity=".04"/><stop offset=".46" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="gpShine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="gpPorc" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".0"/><stop offset=".3" stop-color="#fff" stop-opacity=".45"/><stop offset=".6" stop-color="#000" stop-opacity=".0"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>
+</defs></svg>`;
+
+const gpPitcherIcon=m=>`<g transform="scale(.14) translate(-115 -128)" fill="${m}"><path d="M160 48 L84 48 Q62 46 30 34 Q46 52 56 66 Q44 110 48 160 Q50 200 74 208 L148 208 Q170 200 172 160 Q176 110 160 48 Z"/><path d="M168 68 q42 0 38 46 q-4 40 -36 50" stroke="${m}" stroke-width="16" fill="none"/></g>`;
+const gpPlaqueSVG=p=>`<svg viewBox="0 0 240 300" role="img" aria-label="${p.t} plaque">
+<rect x="10" y="14" width="224" height="282" rx="12" fill="#000" opacity=".45"/>
+<rect x="4" y="4" width="224" height="282" rx="12" fill="${p.board}"/>
+<rect x="4" y="4" width="224" height="282" rx="12" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="2"/>
+${[40,90,150,210,250].map(y=>`<path d="M10 ${y} q110 ${y%3?6:-6} 212 0" stroke="#000" stroke-opacity=".12" fill="none"/>`).join('')}
+<rect x="22" y="22" width="188" height="246" rx="4" fill="${p.panel}"/>
+<rect x="22" y="22" width="188" height="246" rx="4" fill="url(#gpGloss)"/>
+${[[30,30],[202,30],[30,260],[202,260]].map(c=>`<circle cx="${c[0]}" cy="${c[1]}" r="6" fill="url(#gpMGold)"/><circle cx="${c[0]-1.5}" cy="${c[1]-1.5}" r="2" fill="#fff" opacity=".7"/>`).join('')}
+<circle cx="116" cy="82" r="38" fill="${p.med}"/><circle cx="116" cy="82" r="31" fill="none" stroke="${p.ink}" stroke-opacity=".5" stroke-width="1.5"/>
+<g transform="translate(116 84) scale(1.7)">${gpPitcherIcon(p.ink)}</g>
+<text x="116" y="146" text-anchor="middle" font-family="system-ui" font-weight="800" font-size="19" fill="${p.head}" letter-spacing="1">${p.t}</text>
+<text x="116" y="164" text-anchor="middle" font-family="system-ui" font-weight="700" font-size="11" fill="#d9c3b0">${p.s}</text>
+<rect x="44" y="182" width="144" height="66" rx="4" fill="${p.plate}"/>
+${[0,1,2,3,4,5,6,7,8,9,10].map(i=>`<path d="M44 ${186+i*6} h144" stroke="#fff" stroke-opacity=".12"/>`).join('')}
+<text x="116" y="202" text-anchor="middle" font-family="system-ui" font-weight="700" font-size="9" fill="${p.ink}">PRESENTED TO</text>
+<text x="116" y="220" text-anchor="middle" font-family="system-ui" font-weight="800" font-size="14" fill="${p.ink}">${p.who}</text>
+<text x="116" y="238" text-anchor="middle" font-family="system-ui" font-weight="700" font-size="9" fill="${p.ink}">BARISTA CITY · ${p.yr}</text>
+${[[50,188],[182,188],[50,242],[182,242]].map(c=>`<circle cx="${c[0]}" cy="${c[1]}" r="2" fill="#000" opacity=".35"/>`).join('')}
+</svg>`;
+// pitcher body (spout left, handle right)
+const GP_BODY='M160 48 L84 48 Q62 46 30 34 Q46 52 56 66 Q44 110 48 160 Q50 200 74 208 L148 208 Q170 200 172 160 Q176 110 160 48 Z';
+const GP_DRAGON=(()=>{const P=[[116,80],[90,90],[74,112],[88,134],[122,140],[150,154],[146,180],[116,190],[88,194],[70,202]];
+const cr=(p0,p1,p2,p3,t)=>[0,1].map(k=>.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t*t+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t*t*t));
+let pts=[];for(let i=0;i<P.length-1;i++){const p0=P[Math.max(0,i-1)],p3=P[Math.min(P.length-1,i+2)];for(let t=0;t<1;t+=.125)pts.push(cr(p0,P[i],P[i+1],p3,t))}pts.push(P[P.length-1]);
+const n=pts.length;let body='',spikes='',scales='';
+pts.forEach((q,i)=>{const r=9-6.5*i/n;body+=`<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${r.toFixed(1)}" fill="url(#gpFire)"/>`;
+ if(i%2==0&&i<n-1){const nx=pts[i+1][0]-q[0],ny=pts[i+1][1]-q[1],L=Math.hypot(nx,ny)||1,ux=-ny/L,uy=nx/L;
+  spikes+=`<path d="M${(q[0]+ux*r*.7-nx/L*3).toFixed(1)} ${(q[1]+uy*r*.7-ny/L*3).toFixed(1)} L${(q[0]+ux*(r+7)).toFixed(1)} ${(q[1]+uy*(r+7)).toFixed(1)} L${(q[0]+ux*r*.7+nx/L*3).toFixed(1)} ${(q[1]+uy*r*.7+ny/L*3).toFixed(1)}z" fill="#ffcf4a" stroke="#2a0a02" stroke-width=".8"/>`;
+  scales+=`<path d="M${(q[0]-ux*r*.6).toFixed(1)} ${(q[1]-uy*r*.6).toFixed(1)} Q${(q[0]+nx/L*r*.6).toFixed(1)} ${(q[1]+ny/L*r*.6).toFixed(1)} ${(q[0]+ux*r*.6).toFixed(1)} ${(q[1]+uy*r*.6).toFixed(1)}" stroke="#5a1a04" stroke-width="1.2" fill="none"/>`}});
+const claws=[[80,124,-1],[136,148,1]].map(c=>`<path d="M${c[0]} ${c[1]} l${-8*c[2]} 8 m0 0 l-3 4 m3 -4 l1 5 m-1 -5 l4 3" stroke="#ffcf4a" stroke-width="2.4" fill="none" stroke-linecap="round"/>`).join('');
+const head=`<g transform="translate(116 80)"><path d="M-6 -8 Q8 -14 20 -6 L30 -4 Q26 2 18 2 L28 6 Q20 12 8 8 Q-4 8 -8 2z" fill="url(#gpFire)" stroke="#2a0a02" stroke-width="1.2"/>
+<path d="M0 -10 q-4 -10 -12 -14 M8 -12 q0 -10 -6 -16" stroke="#ffcf4a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<path d="M-6 -4 q-10 -2 -16 4 M-6 2 q-10 4 -14 12" stroke="#ff7a1a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<circle cx="10" cy="-5" r="2" fill="#2a0a02"/><circle cx="10.6" cy="-5.6" r=".7" fill="#fff"/>
+<path d="M30 2 q10 -6 18 -2 q-6 2 -4 8 q8 -2 10 4 q-10 0 -14 4 q-2 -8 -10 -8z" fill="url(#gpFire)" opacity=".95"/></g>`;
+return `<g>${spikes}${body}${scales}${claws}${head}</g>`})();
+const GP_FLORAL=`<g fill="none" stroke="#6b4508" stroke-width="2.2" stroke-linecap="round">
+<path d="M70 196 C90 170 80 140 110 120 C140 100 150 80 140 60"/><path d="M94 160 q-18 -6 -22 -20 M118 118 q18 -2 26 10 M132 80 q-16 -4 -20 -16"/></g>
+${[[72,140],[146,130],[112,64],[100,176],[150,92]].map(p=>`<g transform="translate(${p[0]} ${p[1]})">${[0,72,144,216,288].map(a=>`<ellipse rx="4" ry="9" cy="-8" transform="rotate(${a})" fill="#fff6d0" stroke="#6b4508" stroke-width="1.2"/>`).join('')}<circle r="3" fill="#6b4508"/></g>`).join('')}`;
+const GP_PHOENIX=`<g fill="none" stroke="url(#gpMoon)" stroke-width="3" stroke-linecap="round">
+<path d="M110 190 C104 160 120 140 112 112 C106 92 116 76 128 70"/>
+${[0,1,2,3,4,5].map(i=>`<path d="M112 ${140-i*8} q${-30-i*4} ${-10-i*3} ${-40-i*2} ${-34}"/><path d="M114 ${140-i*8} q${30+i*4} ${-10-i*3} ${40+i*2} ${-34}"/>`).join('')}
+<path d="M110 190 q-14 6 -24 -2 M110 190 q12 8 24 0 M110 190 q0 10 -4 14"/></g>
+<path d="M126 70 l12 -2 -6 6z" fill="url(#gpMoon)"/><circle cx="124" cy="69" r="2" fill="url(#gpMoon)"/>`;
+const GP_BRANCH=`<g stroke="#4a1e08" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M76 198 C96 160 120 150 124 110 C128 84 116 70 130 56"/></g>
+${[[92,170,-40],[104,150,30],[118,128,-30],[124,100,35],[120,78,-35]].map(l=>`<ellipse cx="${l[0]}" cy="${l[1]}" rx="12" ry="5" transform="rotate(${l[2]} ${l[0]} ${l[1]})" fill="#ffd2b0" stroke="#4a1e08" stroke-width="1.4"/>`).join('')}
+${[[100,162],[106,166],[126,116],[132,120]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4.5" fill="#b0281a" stroke="#4a1e08" stroke-width="1"/>`).join('')}`;
+const GP_PIT0=[
+ {id:'ember',n:'Ember Dragon',fin:'url(#gpMBlack)',et:GP_DRAGON,how:'Win the National final',trail:'Fire sparks',rim:'url(#gpMGold)'},
+ {id:'glaze',n:'Gold Glaze Sampaguita',fin:'url(#gpMGold)',et:GP_FLORAL,how:'Gold in all six camps',trail:'Gold glitter',rim:'url(#gpMGold)'},
+ {id:'moon',n:'Moon Phoenix',fin:'url(#gpMSilv)',et:GP_PHOENIX,how:'Beat all six rivals',trail:'Blue light',rim:'url(#gpMSilv)'},
+ {id:'copper',n:'Copper Barako',fin:'url(#gpMCop)',et:GP_BRANCH,how:'Join the 10,000 Pour Club',trail:'Coffee leaves',rim:'url(#gpMCop)'}
+];
+const gpPitcherSVG=p=>`<svg viewBox="0 0 220 230" role="img" aria-label="${p.n} milk pitcher">
+<defs><clipPath id="gpcl-${p.id}"><path d="${GP_BODY}"/></clipPath></defs>
+<ellipse cx="110" cy="212" rx="70" ry="9" fill="#000" opacity=".5"/>
+<path d="M168 68 q42 0 38 46 q-4 40 -36 50" stroke="${p.fin}" stroke-width="13" fill="none" stroke-linecap="round"/>
+<path d="M168 68 q42 0 38 46 q-4 40 -36 50" stroke="#000" stroke-opacity=".25" stroke-width="4" fill="none" stroke-linecap="round" transform="translate(3 2)"/>
+<path d="${GP_BODY}" fill="${p.fin}"/>
+<g clip-path="url(#gpcl-${p.id})">${p.et}
+<rect x="-60" y="20" width="40" height="220" fill="url(#gpShine)" transform="skewX(-18)"/></g>
+<path d="M160 48 L84 48 Q62 46 30 34" stroke="${p.rim}" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="${GP_BODY}" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="1.5"/>
+</svg>`;
+
+
+// ---------- save ----------
+function gpInit() {
+  S.gpc = Object.assign({ v: 1, won: {}, beat: {}, tries: 0, rounds: 0, roundsWon: 0, wins: 0, fame: 0, pitcher: null, serve: null, inCup: 0, troph: [], seenPlq: {}, best: 0 }, S.gpc || {});
+  return S.gpc;
+}
+gpInit();
+function gpOn() { return GP_READY && featOn('camps'); }
+function gpUnlocked() { return gpOn() && campsUnlocked() && campGradCount() >= 1; }
+function gpArts() { return CART_IDS.filter(k => campPassed(k) && (S.camps.enr[CART[k].camp] || S.camps.grad[CART[k].camp])); }
+function gpLvOpen(l) { const i = GP_LV.indexOf(l); return S.lvl >= l.lv && (i === 0 || !!S.gpc.won[GP_LV[i - 1].id]); }
+function gpLvWhy(l) { const i = GP_LV.indexOf(l); if (i > 0 && !S.gpc.won[GP_LV[i - 1].id]) return `Win the ${GP_LV[i - 1].n} first`; if (S.lvl < l.lv) return `Opens at level ${l.lv}`; return ''; }
+function gpPlaques() { return GP_PLQ.filter(p => p.has()); }
+function gpPitchers() { return GP_PIT_IDS.filter(id => GP_PITCH[id].has()); }
+function gpBonus() { const p = Math.min(15, gpPlaques().length * 5), f = Math.min(10, Math.floor((S.gpc.fame || 0) / 20)); return { plq: p, fame: f, all: p + f }; }
+const gpWho = () => (S.settings && S.settings.name) || 'Our barista';
+// new plaques and pitchers earned anywhere (cups served, camps, wins): announce once and add fame
+function gpCheckNew(quiet) {
+  if (!gpOn()) return []; const got = [];
+  GP_PLQ.forEach(p => { if (p.has() && !S.gpc.seenPlq[p.id]) { S.gpc.seenPlq[p.id] = Date.now(); S.gpc.fame += 15; got.push(`${p.t.replace(/\b(\w)(\w*)/g, (m, a, b) => a + b.toLowerCase())} plaque`); } });
+  GP_PIT_IDS.forEach(id => { if (GP_PITCH[id].has() && !S.gpc.seenPlq['pit-' + id]) { S.gpc.seenPlq['pit-' + id] = Date.now(); got.push(`${GP_PITCH[id].n} pitcher`); } });
+  if (got.length) { save(); if (!quiet) toast(`New on your café wall: ${got.join(', ')}`, 'good'); }
+  return got;
+}
+// the trophy pitcher in use on the latte art screen (null = your normal pitcher)
+function gpPitcher() { if (!gpOn() || !S.gpc.pitcher) return null; const p = GP_PITCH[S.gpc.pitcher]; return p && p.has() ? p : null; }
+// the latte cup you serve in (rim and handle colour on the latte art screen)
+function gpCupLook() {
+  const d = { body: '#fbf8f2', rim: '#d9cfbf', gold: false };
+  if (!gpOn() || !S.gpc.serve) return d;
+  if (S.gpc.serve === 'champ') return S.gpc.won.nat ? { body: '#1b1b1f', rim: '#d4a72c', gold: true } : d;
+  const c = CAMP[S.gpc.serve], t = c && S.camps.grad[c.id]; if (!t) return d;
+  return { body: c.col, rim: t >= 3 ? '#d4a72c' : '#00000033', gold: t >= 3 };
+}
+// sparks behind the trophy pitcher's stream
+function gpSparks(x, sx, sy, k, t) {
+  const p = gpPitcher(); if (!p) return;
+  for (let i = 0; i < 7; i++) { const a = i * 2.4 + t * 3, r = (8 + ((t * 40 + i * 13) % 26)) * k; x.fillStyle = p.spark[i % 2]; x.globalAlpha = 0.55 + 0.4 * Math.sin(t * 7 + i); x.beginPath(); x.arc(sx + Math.cos(a) * r, sy - 6 * k + Math.sin(a) * r * 0.6, (1.4 + (i % 3)) * k, 0, 7); x.fill(); }
+  x.globalAlpha = 1;
+}
+// tips: plaques (+5% each, up to +15%) and fame (+1% per 20, up to +10%) on every tip; count drinks served in a latte cup
+function gpTip(g, c, tip) {
+  if (!gpOn()) return 0; let extra = 0;
+  if (S.gpc.serve && c.drink && c.drink.art && gpCupLook().body !== '#fbf8f2') S.gpc.inCup = (S.gpc.inCup || 0) + 1;
+  const b = gpBonus(); if (b.all && tip > 0) { extra = Math.round(tip * b.all / 100); if (extra > 0) addGFloat(g.slot, 70, `+${extra} fame tip`, '#ffd76a', 13); }
+  if ((S.stats.served || 0) % 50 === 0) gpCheckNew(false);
+  return extra;
+}
+function gpSnap() { const c = S.gpc; return c ? { won: Object.keys(c.won), beat: Object.keys(c.beat), tries: c.tries, wins: c.wins, rounds: c.rounds, roundsWon: c.roundsWon, fame: c.fame, pitcher: c.pitcher, serve: c.serve, inCup: c.inCup, plaques: gpPlaques().map(p => p.id) } : null; }
+
+// ---------- a match ----------
+const gpRand = () => Math.random();
+function gpRivalFor(l) { return l.rivals.find(k => !S.gpc.beat[k]) || l.rivals[S.gpc.tries % l.rivals.length]; }
+function gpEnter(id) {
+  const l = GPL[id]; if (!gpUnlocked() || !gpLvOpen(l) || featInShift()) return;
+  if (!gpArts().length) { toast('Pass a camp art test first: the cup uses your camp arts.'); return; }
+  if (S.coins < l.fee) { toast(`You need ${l.fee} coins to enter.`); return; }
+  S.coins -= l.fee; S.gpc.tries++; save(); updateTop(); if (SFX.play) SFX.play('register');
+  const M = { lv: id, rival: gpRivalFor(l), round: 1, w: 0, l: 0, log: [] };
+  gpRoundIntro(M);
+}
+function gpRoundIntro(M) {
+  const l = GPL[M.lv], r = GPR[M.rival], arts = gpArts(), n = M.round;
+  const head = `<div class="gpVs"><div><span class="gpMe">You</span><b>You</b><span>${M.w} won</span></div><span class="gpVsMid">Round ${n} of 3</span><div>${campFace(r.k)}<b>${r.n.split(' ')[0]}</b><span>${M.l} won</span></div></div>`;
+  if (n === 1) {
+    M.set = M.set || arts[Math.floor(gpRand() * arts.length)];
+    openSheet(`<div class="gpRound"><span class="k">${l.n.toUpperCase()} · ROUND 1 · SET ART</span>${head}
+      <div class="cpCoach">${campFace(r.k)}<p>“${r.q}”</p></div>
+      <p>The judges name an art you've learned. Pour it once. ${r.n.split(' ')[0]} pours it too.</p>
+      <div class="gpSet">${campIcon(M.set, 'cpIco')}<b>${CART[M.set].n}</b></div>
+      <button class="big" id="gpGo">Pour the ${CART[M.set].n.toLowerCase()}</button></div>`, true);
+    $('gpGo').onclick = () => gpPour(M, M.set);
+    return;
+  }
+  const pick = arts.map(k => `<button class="gpPick" data-gp="${k}">${campIcon(k, 'cpMini')}<span><b>${CART[k].n}</b><small>${CART[k].diff}${GP_DIFF[CART[k].diff] ? ` · +${GP_DIFF[CART[k].diff]} bonus` : ''} · best ${S.camps.best[k] || 0}%</small></span></button>`).join('');
+  openSheet(`<div class="gpRound"><span class="k">${l.n.toUpperCase()} · ROUND ${n} · ${GP_ROUNDS[n].toUpperCase()}</span>${head}
+    <p>${n === 2 ? 'Pick your best art. Harder arts get a small bonus from the judges.' : 'Pick one art and pour it twice. The judges score how alike your two cups are.'}</p>
+    <div class="gpPicks">${pick}</div></div>`, true);
+  document.querySelectorAll('[data-gp]').forEach(b => b.onclick = () => { if (n === 3) M.mirror = { k: b.dataset.gp, s: [] }; gpPour(M, b.dataset.gp); });
+}
+function gpPour(M, k) { M.k = k; campPour(k, { cup: M, k }); }
+function gpBarsFor(s, pace) { const j = () => (gpRand() - 0.5) * 12; return [s * 100 + j(), s * 100 + j(), s * 100 + j(), 62 + s * 34 + j(), pace].map(v => Math.round(clamp(v, 20, 100))); }
+function gpRivalPour(M) {
+  const l = GPL[M.lv], r = GPR[M.rival], n = M.round, k = n === 1 ? M.set : n === 3 ? M.mirror.k : r.sig;
+  let s = clamp(l.skill + (gpRand() - 0.5) * 0.16, 0.3, 0.99);
+  if (n === 3) { const s2 = clamp(l.skill + (gpRand() - 0.5) * 0.16, 0.3, 0.99); s = (s + s2) / 2 - Math.abs(s - s2) * 0.5; }
+  const bars = gpBarsFor(s, Math.round(clamp(60 + l.skill * 38 + (gpRand() - 0.5) * 10, 30, 100)));
+  const bonus = n === 2 ? GP_DIFF[CART[k].diff] || 0 : 0;
+  return { k, s, bars, bonus, tot: bars.reduce((a, b) => a + b, 0) + bonus };
+}
+function gpMine(M, s, dur) {
+  const d = CART[M.k], par = d.moves.length * 2.5 + 5, base = dur ? clamp(100 - Math.max(0, dur - par) * 4, 40, 100) : 60 + s * 35;
+  const pace = Math.round(clamp(base + (S.gpc.beat.jun ? 6 : 0), 20, 100)), bars = gpBarsFor(s, pace), bonus = M.round === 2 ? GP_DIFF[d.diff] || 0 : 0;
+  return { k: M.k, s, bars, bonus, tot: bars.reduce((a, b) => a + b, 0) + bonus };
+}
+// called from campResult (camps.js) when a cup pour finishes
+function gpPoured(M, res, el) {
+  const a = art, dur = a && a.camp ? a.camp.t : 0, s0 = res.art ? res.score : res.score * 0.5;
+  const pic = `<div class="cpPic">${campSvg(CART[res.pattern].paint(res.res), true)}</div>`;
+  if (M.round === 3 && M.mirror && M.mirror.s.length === 0) {
+    M.mirror.s.push(s0); M.mirror.dur = dur;
+    el.innerHTML = `<div class="artCard">${pic}<h2>First cup ${Math.round(s0 * 100)}%</h2><p>${res.why}</p><p class="note">Now pour its twin. The judges score how alike they are.</p><button class="big" id="gpTwin">Pour the second cup</button></div>`;
+    $('gpTwin').onclick = () => gpPour(M, M.mirror.k); return;
+  }
+  let s = s0;
+  if (M.round === 3 && M.mirror) { const s1 = M.mirror.s[0]; s = clamp((s1 + s0) / 2 - Math.abs(s1 - s0) * 0.5, 0.05, 1); }
+  const me = gpMine(M, s, M.round === 3 && M.mirror ? (M.mirror.dur + dur) / 2 : dur), rv = gpRivalPour(M), won = me.tot >= rv.tot, r = GPR[M.rival];
+  if (won) M.w++; else M.l++; M.log.push({ me, rv, won });
+  S.gpc.rounds++; if (won) S.gpc.roundsWon++; save();
+  const done = M.w >= 2 || M.l >= 2 || M.round >= 3;
+  const rows = GP_BARS.map((b, i) => `<tr><td>${b}</td><td class="${me.bars[i] >= rv.bars[i] ? 'win' : ''}">${me.bars[i]}</td><td class="${rv.bars[i] > me.bars[i] ? 'win' : ''}">${rv.bars[i]}</td></tr>`).join('') + (me.bonus || rv.bonus ? `<tr><td>Art bonus</td><td>${me.bonus}</td><td>${rv.bonus}</td></tr>` : '');
+  el.innerHTML = `<div class="artCard gpCard"><span class="k">ROUND ${M.round} · ${GP_ROUNDS[M.round].toUpperCase()}</span>
+    <div class="gpSide"><figure>${pic}<figcaption>You · ${CART[me.k].n}</figcaption></figure><figure><div class="cpPic">${campSvg(CART[rv.k].paint(campPerfect(rv.k)), true)}</div><figcaption>${r.n.split(' ')[0]} · ${CART[rv.k].n}</figcaption></figure></div>
+    <table class="gpJudge"><tr><th>Judges' card</th><th>You</th><th>${r.n.split(' ')[0]}</th></tr>${rows}<tr class="tot"><td>Total</td><td>${me.tot}</td><td>${rv.tot}</td></tr></table>
+    <h2>${won ? 'You take the round' : `${r.n.split(' ')[0]} takes the round`}</h2><p class="note">Rounds: you ${M.w}, ${r.n.split(' ')[0]} ${M.l}.${M.round === 3 && M.mirror ? ` Your two cups: ${Math.round(M.mirror.s[0] * 100)}% and ${Math.round(s0 * 100)}%.` : ''}</p>
+    <button class="big" id="gpNext">${done ? 'See the result' : `Round ${M.round + 1}: ${GP_ROUNDS[M.round + 1]}`}</button></div>`;
+  if (SFX.play) SFX.play(won ? 'ding' : 'glass');
+  $('gpNext').onclick = () => { campCloseBox(); if (done) gpFinish(M); else { M.round++; gpRoundIntro(M); } };
+}
+function gpFinish(M) {
+  const l = GPL[M.lv], r = GPR[M.rival], won = M.w >= 2, first = won && !S.gpc.won[l.id], newRival = won && !S.gpc.beat[r.k];
+  let coins = 0, fame = 2, gift = '';
+  if (won) {
+    coins = first ? l.win : Math.round(l.win / 2); fame = first ? l.fame : Math.max(3, Math.round(l.fame / 5));
+    S.gpc.wins++; if (first) { S.gpc.won[l.id] = Date.now(); S.gpc.troph.push({ lv: l.id, at: Date.now(), rival: r.k }); }
+    if (newRival) { S.gpc.beat[r.k] = Date.now(); gift = gpGift(r.k); }
+    if (featOn('farms') && typeof farmPartners === 'function') { try { farmPartners().forEach(f => { S.farm.partners[f.id].pts = (S.farm.partners[f.id].pts || 0) + (first ? 3 : 1); }); } catch (e) {} }
+  }
+  S.coins += coins; S.gpc.fame += fame; save(); updateTop(); const extra = gpCheckNew(true); if (typeof bcStatsSync === 'function') bcStatsSync();
+  if (SFX.play) SFX.play(won ? 'fanfare' : 'swoosh');
+  const weak = !won && M.log.length ? GP_BARS[M.log.map(x => x.me.bars).reduce((acc, b) => acc.map((v, i) => v + b[i]), [0, 0, 0, 0, 0]).reduce((bi, v, i, arr) => v < arr[bi] ? i : bi, 0)] : '';
+  openSheet(`<div class="gpRes ${won ? 'won' : ''}"><span class="k">${l.n.toUpperCase()}</span>
+    ${won ? gpTrophySVG(l, 120) : campFace(r.k, 'gpBig')}
+    <h2>${won ? (first ? `${l.trophy} trophy! You won the ${l.n}` : `You won the ${l.n} again`) : `${r.n} wins this time`}</h2>
+    <div class="cpCoach">${campFace(r.k)}<p>“${won ? r.win : r.lose}”</p></div>
+    ${won ? `<p><b>+${coins.toLocaleString()} coins</b> and <b>+${fame} fame</b>.${first && l.plaque ? ' A new plaque goes up on your café wall.' : ''}</p>` : `<p class="note">You still get +${fame} fame for entering. Rivals give advice: work on your ${weak.toLowerCase()} and drill your arts at camp.</p>`}
+    ${gift ? `<div class="gpGift"><b>${r.n.split(' ')[0]}'s gift</b><p>${gift}</p></div>` : ''}
+    ${extra.length ? `<p class="note">New on your café wall: ${extra.join(', ')}.</p>` : ''}
+    <button class="big" id="gpBackCup">${won && first && l.id !== 'nat' ? `See the ${GP_LV[GP_LV.indexOf(l) + 1].n}` : 'Back to the cup'}</button><button class="ghost wide" id="gpWall">See your café wall</button></div>`, true);
+  $('gpBackCup').onclick = () => { gpTab = 'cup'; openCup(); };
+  $('gpWall').onclick = () => { gpTab = 'wall'; openCup(); };
+}
+function gpGift(k) {
+  const r = GPR[k];
+  if (k === 'mika') { let bag = false; try { if (featOn('farms') && S.farm && S.farm.partners && S.farm.partners.baraco) { addBag('baraco', BAG_G); farmRec('baraco'); bag = true; } } catch (e) {} if (!bag) S.coins += 300; return bag ? 'Baraco Hill sent a free 500 g bag of Barako to your pantry.' : 'Baraco Hill sent 300 coins, until you partner with a farm.'; }
+  if (k === 'paolo') { S.coins += 1000; return 'Brevora sponsors you: +1,000 coins.'; }
+  if (k === 'teo') { S.gpc.pitcher = S.gpc.pitcher || 'ember'; return 'The Ember Dragon trophy pitcher is yours, and it\'s in your hand on the latte art screen.'; }
+  return r.gift;
+}
+
+// ---------- screens ----------
+let gpTab = 'cup';
+function gpTabs(on) { return `<div class="tabs">${[['cup', 'The cup'], ['rivals', 'Rivals'], ['wall', 'Café wall']].map(([k, n]) => `<button class="tab${on === k ? ' on' : ''}" data-gtab="${k}">${n}</button>`).join('')}</div>`; }
+function gpBindTabs() { document.querySelectorAll('[data-gtab]').forEach(b => b.onclick = () => { gpTab = b.dataset.gtab; openCup(); }); }
+function gpFameBar() { const b = gpBonus(); return `<div class="gpFame"><b>${(S.gpc.fame || 0).toLocaleString()}</b><span>Fame</span><small>+${b.all}% on every tip (plaques +${b.plq}%, fame +${b.fame}%)</small></div>`; }
+function openCup() {
+  if (!gpOn()) { openHome(); return; }
+  if (!campsUnlocked()) return openCampsLocked();
+  if (!gpUnlocked()) {
+    openSheet(`<h2>Golden Pitcher Cup</h2><div class="cpGate"><span class="k">LATTE ART COMPETITION</span><p>Pour against six rival baristas in four cup levels for trophies, plaques and trophy pitchers.</p>
+      <p>The cup opens once you graduate from your first barista camp. You compete with the arts you learn at camp.</p><button class="big" id="gpCamps">Go to the camps</button></div>`, false);
+    $('gpCamps').onclick = () => { campTab = 'camps'; openCamps(); }; return;
+  }
+  gpCheckNew(true);
+  if (gpTab === 'rivals') return openCupRivals();
+  if (gpTab === 'wall') return openCafeWall();
+  const run = featInShift();
+  openSheet(`<h2>Golden Pitcher Cup</h2>${gpTabs('cup')}${gpFameBar()}
+    <p class="note">Three rounds against a rival: a set art, a free pour and a mirror pair. Win 2 of 3 to take the level. You pour your camp arts.</p>
+    <div class="gpLvls">${GP_LV.map(l => { const open = gpLvOpen(l), won = S.gpc.won[l.id], r = GPR[gpRivalFor(l)];
+      return `<div class="gpLv ${won ? 'won' : ''} ${open ? '' : 'off'}" style="--tc:${l.col}">${gpTrophySVG(l, 54, !won)}<div class="gpLvT"><b>${l.n}</b>
+        <small>${open ? `Rival: ${r.n} · ${l.fee} coins to enter` : gpLvWhy(l)}</small><small>Win: ${l.trophy} trophy${l.plaque ? ', plaque' : ''}, ${l.win.toLocaleString()} coins, +${l.fame} fame${l.id === 'nat' ? ', Ember Dragon pitcher' : ''}</small>
+        ${open ? `<button class="${won ? 'ghost' : 'warm'}" data-gpe="${l.id}" ${run || S.coins < l.fee ? 'disabled' : ''}>${won ? 'Enter again' : 'Enter'}</button>` : ''}</div></div>`; }).join('')}</div>
+    ${run ? '<p class="note">The cup opens between shifts.</p>' : ''}`, false);
+  gpBindTabs();
+  document.querySelectorAll('[data-gpe]').forEach(b => b.onclick = () => gpEnter(b.dataset.gpe));
+}
+function openCupRivals() {
+  openSheet(`<h2>Golden Pitcher Cup</h2>${gpTabs('rivals')}<p class="note">Six rival baristas. Beat each one once to get their recommendation or gift.</p>
+    <div class="gpRivals">${GP_RIV.map(r => { const lv = GP_LV.find(l => l.rivals.includes(r.k)), b = S.gpc.beat[r.k];
+      return `<div class="gpRiv ${b ? 'won' : ''}">${campFace(r.k)}<div><span class="k">${lv.n.toUpperCase()}</span><b>${r.n}</b><small>${r.city} · signature ${CART[r.sig].n.toLowerCase()}</small><q>${r.q}</q>
+        <p class="note">${b ? `✓ Beaten. ${r.gift}` : `Beat ${r.n.split(' ')[0]}: ${r.gift}`}</p></div></div>`; }).join('')}</div>`, false);
+  gpBindTabs();
+}
+function gpTrophySVG(l, w, dim) {
+  const id = 'gpt' + l.id + (dim ? 'd' : ''), c = l.col;
+  return `<svg class="gpTro${dim ? ' dim' : ''}" viewBox="0 0 80 100" width="${w}" aria-label="${l.trophy} trophy"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".25"/><stop offset=".35" stop-color="#fff" stop-opacity=".55"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient></defs>
+    <path d="M18 14 h44 v10 q0 26 -22 30 q-22 -4 -22 -30z" fill="${c}"/><path d="M18 14 h44 v10 q0 26 -22 30 q-22 -4 -22 -30z" fill="url(#${id})"/>
+    <path d="M18 20 q-14 0 -12 12 q2 10 16 12" stroke="${c}" stroke-width="4" fill="none"/><path d="M62 20 q14 0 12 12 q-2 10 -16 12" stroke="${c}" stroke-width="4" fill="none"/>
+    <rect x="35" y="54" width="10" height="16" fill="${c}"/><rect x="24" y="70" width="32" height="8" rx="2" fill="${c}"/><rect x="18" y="78" width="44" height="14" rx="3" fill="#3a2418"/><rect x="26" y="82" width="28" height="6" rx="1" fill="${c}" opacity=".8"/>
+    ${l.id === 'nat' ? `<g transform="translate(40 32) scale(1.2)">${gpPitcherIcon('#7a4a10')}</g>` : `<text x="40" y="36" text-anchor="middle" font-size="12" font-weight="800" fill="#3a2418" font-family="system-ui">${l.trophy[0]}</text>`}</svg>`;
+}
+function openCafeWall() {
+  const yr = new Date().getFullYear(), plq = GP_PLQ.map(p => p.has() ? `<figure>${gpPlaqueSVG(Object.assign({ who: gpWho(), yr }, p))}<figcaption><b>${p.t.replace(/\b(\w)(\w*)/g, (m, a, b) => a + b.toLowerCase())}</b></figcaption></figure>`
+    : `<figure class="cpLock"><span>?</span><figcaption>${p.how}${p.need ? ` · ${Math.min(...p.need()).toLocaleString()} of ${p.need()[1].toLocaleString()}` : ''}</figcaption></figure>`).join('');
+  const cups = [...CAMPS.map(c => ({ id: c.id, n: c.n, t: S.camps.grad[c.id], svg: S.camps.grad[c.id] ? campCup(c, S.camps.grad[c.id] >= 3) : '' })),
+    { id: 'champ', n: 'Champion cup', t: S.gpc.won.nat ? 3 : 0, svg: S.gpc.won.nat ? campCup({ id: 'champx', col: '#1b1b1f', arts: ['crown'] }, true) : '', how: 'Win the National final' }];
+  const pits = GP_PIT_IDS.map(id => { const p = GP_PITCH[id], has = p.has(), use = S.gpc.pitcher === id;
+    return `<figure class="${has ? '' : 'cpLock'} ${use ? 'gpUse' : ''}">${has ? gpPitcherSVG(GP_PIT0.find(x => x.id === id)) : '<span>?</span>'}<figcaption><b>${p.n}</b><br><small>${has ? p.trail : p.how}${!has && p.need ? ` · ${Math.min(...p.need()).toLocaleString()} of ${p.need()[1].toLocaleString()}` : ''}</small>${has ? `<button class="${use ? 'warm' : 'ghost'}" data-gpp="${id}">${use ? 'In your hand' : 'Pour with it'}</button>` : ''}</figcaption></figure>`; }).join('');
+  openSheet(`<h2>Golden Pitcher Cup</h2>${gpTabs('wall')}${gpFameBar()}${GP_DEFS}
+    <h3>Trophies</h3><div class="gpShelf">${GP_LV.map(l => `<figure>${gpTrophySVG(l, 64, !S.gpc.won[l.id])}<figcaption>${S.gpc.won[l.id] ? l.n : '?'}</figcaption></figure>`).join('')}</div>
+    <h3>Plaques</h3><p class="note">Every plaque on your wall adds 5% to your tips, up to 15%.</p><div class="gpPlaques">${plq}</div>
+    <h3>Latte cups</h3><p class="note">Pick the cup you serve in. Guests see it, and it shows on the latte art screen.</p>
+    <div class="cpCups">${cups.map(c => c.t ? `<figure class="${S.gpc.serve === c.id ? 'gpUse' : ''}">${c.svg}<figcaption>${c.n}<button class="${S.gpc.serve === c.id ? 'warm' : 'ghost'}" data-gps="${c.id}">${S.gpc.serve === c.id ? 'Serving in it' : 'Serve in it'}</button></figcaption></figure>` : `<figure class="cpLock"><span>?</span><figcaption>${c.how || c.n}</figcaption></figure>`).join('')}</div>
+    ${S.gpc.serve ? '<button class="ghost wide" id="gpPlain">Serve in plain white cups</button>' : ''}
+    <h3>Trophy pitchers</h3><p class="note">You win these, you can't buy them. Each pours like your best pitcher and leaves its own sparks.</p><div class="gpPits">${pits}</div>
+    ${S.gpc.pitcher ? '<button class="ghost wide" id="gpPitOff">Use my normal pitcher</button>' : ''}`, false);
+  gpBindTabs();
+  document.querySelectorAll('[data-gps]').forEach(b => b.onclick = () => { S.gpc.serve = b.dataset.gps; save(); openCafeWall(); });
+  document.querySelectorAll('[data-gpp]').forEach(b => b.onclick = () => { S.gpc.pitcher = b.dataset.gpp; save(); openCafeWall(); });
+  if ($('gpPlain')) $('gpPlain').onclick = () => { S.gpc.serve = null; save(); openCafeWall(); };
+  if ($('gpPitOff')) $('gpPitOff').onclick = () => { S.gpc.pitcher = null; save(); openCafeWall(); };
+}
+// a small card on the café home
+function gpHome() {
+  if (!gpOn() || !S.tutDone || !campsUnlocked()) return '';
+  const next = GP_LV.find(l => !S.gpc.won[l.id]);
+  return `<button class="cpHome gpHomeBtn" id="gpHomeBtn">${gpTrophySVG(next || GP_LV[3], 40, !!next && !S.gpc.won.brgy)}<span><b>Golden Pitcher Cup</b><small>${!gpUnlocked() ? 'Graduate from a camp to compete' : next ? `${gpLvOpen(next) ? 'Next' : 'Coming up'}: ${next.n} · fame ${S.gpc.fame}` : `Champion · fame ${S.gpc.fame}`}</small></span></button>`;
+}
+function gpBindHome() { const b = $('gpHomeBtn'); if (b) b.onclick = () => { gpTab = 'cup'; openCup(); }; }
+
+// ---------- Barista Journey: two more stages (only with the early access) ----------
+Object.assign(JM, {
+  gpEnter: n => [S.gpc.tries || 0, n], gpRound: n => [S.gpc.roundsWon || 0, n], gpWon: id => [S.gpc.won[id] ? 1 : 0, 1],
+  gpInCup: n => [S.gpc.inCup || 0, n], gpFame: n => [S.gpc.fame || 0, n]
+});
+if (featOn('camps')) {
+  const n0 = JN.length, lv0 = JN[n0 - 1].lv;
+  JN.push(
+    { n: n0 + 1, name: 'Cup debut', lv: lv0 + 1, chest: 600, m: [['g1a', 'Enter the Golden Pitcher Cup', 80, 40, 'cup', 'gpEnter', 1], ['g1b', 'Win a cup round', 100, 50, 'cup', 'gpRound', 1], ['g1c', 'Win the Barangay Cup', 150, 70, 'cup', 'gpWon', 'brgy']],
+      u: [{ k: 'rank', t: 'Cup competitor' }] },
+    { n: n0 + 2, name: 'Plaque on the wall', lv: lv0 + 3, chest: 800, m: [['g2a', 'Win the City Cup', 200, 90, 'cup', 'gpWon', 'city'], ['g2b', 'Serve 30 latte art drinks in a latte cup', 120, 60, 'wall', 'gpInCup', 30], ['g2c', 'Reach 100 fame', 150, 70, 'cup', 'gpFame', 100]],
+      u: [{ k: 'rank', t: 'Café of champions' }] }
+  );
+  if (S.jn && S.jn.stage === n0 && S.jn.cleared.includes(n0)) { S.jn.stage = n0 + 1; JN[n0].m.forEach(m => { if (jnDone(jnMis(m))) S.jn.seen[m[0]] = 1; }); save(); }
+}
+GP_READY = true;
+document.querySelectorAll('[data-go="cup"]').forEach(b => { b.style.display = featOn('camps') ? '' : 'none'; });
+function gpExpose() {
+  Object.assign(window.__bc || (window.__bc = {}), { GP_LV, GP_RIV, GP_PLQ, GP_PITCH, gpInit, gpUnlocked, gpArts, gpLvOpen, gpEnter, gpRoundIntro, gpPoured, gpFinish, gpBonus, gpTip, gpCheckNew, gpPitcher, gpCupLook, gpSnap, gpPlaques, gpPitchers, openCup, openCafeWall, openCupRivals, gpHome, campOpen, campFee, GP_DEFS, GP_PIT0, gpPlaqueSVG, gpPitcherSVG, gpTrophySVG });
+}
+// ---------------- Game navigation: bottom tab bar, home hub tiles, the "Me" screen ----------------
+// The tab bar shows on the menu screens (the café hub and everything opened from it). It never shows on the bar
+// during a shift, so the whole bar stays on one screen. Invite-only places (farms, camps, cup) only show with featOn.
+var NAV = { tab: 'home', root: false, hub: false };
+const NAV_ORDER = ['home', 'journey', 'shop', 'more'];
+const NAV_ICON = {
+  home: '<svg viewBox="0 0 32 32"><path class="f1" d="M5 14h22v13a2 2 0 01-2 2H7a2 2 0 01-2-2z"/><path class="f2" d="M3 13l3-8h20l3 8c0 2.2-1.8 3.5-3.6 3.5S22 15 22 13c0 2-1.6 3.5-3.6 3.5S15 15 15 13c0 2-1.7 3.5-3.6 3.5S8 15 8 13c0 2-1.6 3.5-3.4 3.5S1.5 15 3 13z"/><rect class="f3" x="13" y="20" width="6" height="9" rx="1"/></svg>',
+  journey: '<svg viewBox="0 0 32 32"><path class="f1" d="M4 7l7-3 10 3 7-3v21l-7 3-10-3-7 3z"/><path class="ln" d="M8 22c3-1 3-6 7-6s4 5 8-1"/><path class="f2" d="M23 5c-2.8 0-5 2.1-5 4.8 0 3.5 5 8.2 5 8.2s5-4.7 5-8.2C28 7.1 25.8 5 23 5z"/><circle class="f3" cx="23" cy="9.8" r="1.9"/></svg>',
+  play: '<svg viewBox="0 0 32 32"><path class="f1" d="M5 11h17v8a8 8 0 01-8 8h-1a8 8 0 01-8-8z"/><path class="ln w" d="M22 13h2.5a3.5 3.5 0 010 7H21"/><ellipse class="f2" cx="13.5" cy="11" rx="8.5" ry="2.2"/><path class="ln w" d="M10 6c0-1.5 1.5-1.5 1.5-3M15 6c0-1.5 1.5-1.5 1.5-3"/></svg>',
+  shop: '<svg viewBox="0 0 32 32"><rect class="f1" x="5" y="4" width="22" height="9" rx="2.5"/><rect class="f2" x="7" y="13" width="18" height="15" rx="2"/><path class="f3" d="M12 15h8v3a4 4 0 01-8 0z"/><circle class="f3" cx="10" cy="8.5" r="1.8"/><circle class="f3" cx="22" cy="8.5" r="1.8"/><rect class="f1" x="12" y="23" width="8" height="3" rx="1"/></svg>',
+  more: '<svg viewBox="0 0 32 32"><circle class="f2" cx="16" cy="11" r="6"/><path class="f1" d="M5 28c0-6 5-10 11-10s11 4 11 10z"/><path class="f3" d="M12.5 10.5c1.5 1.4 5.5 1.4 7 0" /></svg>'
+};
+// big tile art for the hub (original drawings)
+const NAV_ART = {
+  quests: '<svg viewBox="0 0 64 64"><rect x="12" y="8" width="40" height="50" rx="6" fill="#f7efe2"/><rect x="22" y="4" width="20" height="9" rx="3" fill="#c98a4b"/><path d="M19 24l4 4 7-8M19 37l4 4 7-8" stroke="#2aa392" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><rect x="34" y="23" width="12" height="4" rx="2" fill="#c9b39a"/><rect x="34" y="36" width="12" height="4" rx="2" fill="#c9b39a"/><path d="M48 44l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="#f2b632" stroke="#8c5a2c" stroke-width="1.2"/></svg>',
+  recipes: '<svg viewBox="0 0 64 64"><path d="M6 14c9-3 17-2 26 3v39c-9-5-17-6-26-3z" fill="#e8d8c0"/><path d="M58 14c-9-3-17-2-26 3v39c9-5 17-6 26-3z" fill="#f7efe2"/><path d="M32 17v39" stroke="#8c5a2c" stroke-width="2"/><path d="M11 22c5-1 10-1 15 1M11 29c5-1 10-1 15 1M11 36c5-1 10-1 15 1" stroke="#c9b39a" stroke-width="2.4" stroke-linecap="round"/><path d="M38 28h14v6a7 7 0 01-14 0z" fill="#6b3f26"/><ellipse cx="45" cy="28" rx="7" ry="2" fill="#c98a4b"/><path d="M42 23c0-2 2-2 2-4M47 23c0-2 2-2 2-4" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" opacity=".8"/></svg>',
+  practice: '<svg viewBox="0 0 64 64"><ellipse cx="32" cy="50" rx="24" ry="6" fill="#000" opacity=".25"/><ellipse cx="32" cy="34" rx="24" ry="20" fill="#f7efe2"/><ellipse cx="32" cy="32" rx="19" ry="15" fill="#8a5232"/><ellipse cx="32" cy="32" rx="16" ry="12" fill="#b0703f"/><path d="M32 41c-8-5-11-9-11-12.5a5 5 0 0111-1.5 5 5 0 0111 1.5C43 32 40 36 32 41z" fill="#fbf4e6"/><path d="M32 41V27" stroke="#d6b48c" stroke-width="1.4"/></svg>',
+  brag: '<svg viewBox="0 0 64 64"><rect x="18" y="6" width="28" height="52" rx="6" fill="#1a0f0a" stroke="#f7efe2" stroke-width="2.5"/><rect x="22" y="13" width="20" height="34" rx="2" fill="#2aa392"/><path d="M32 19l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2-4.5-4.4 6.2-.9z" fill="#f2b632"/><circle cx="32" cy="52" r="2.4" fill="#f7efe2"/><path d="M8 18l5 3M7 30h6M8 42l5-3M56 18l-5 3M57 30h-6M56 42l-5-3" stroke="#f2b632" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  shop: '<svg viewBox="0 0 64 64"><rect x="8" y="10" width="48" height="16" rx="4" fill="#b9c2c8"/><rect x="12" y="26" width="40" height="28" rx="3" fill="#8a949b"/><path d="M22 30h20v6a10 10 0 01-20 0z" fill="#3a2116"/><circle cx="18" cy="18" r="3.4" fill="#2aa392"/><circle cx="46" cy="18" r="3.4" fill="#e2564a"/><rect x="24" y="47" width="16" height="5" rx="2" fill="#5a6066"/><path d="M50 4l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6L41 11l6-1z" fill="#f2b632"/></svg>'
+};
+function navGoals() { return { home: () => openHome(), journey: () => openJourney(), play: () => navPlay(), shop: () => openShop(), more: () => openMore(),
+  farms: () => openPantry(), camps: () => { campTab = 'camps'; openCamps(); }, cup: () => { gpTab = 'cup'; openCup(); },
+  recipes: () => openRecipes(), quests: () => openQuests(), settings: () => openSettings(), brag: () => openBrag(),
+  practice: () => openArtPractice(), controls: () => openArtCalibration(null), about: () => openAbout(), rate: () => openAbout('rate'),
+  install: () => { if (window.bcInstall) window.bcInstall(); },
+  coins: () => navStat(openCoins), rating: () => navStat(openRating), fame: () => navStat(openFame) }; }
+// a top-bar number opens its guide; during a shift it opens over the bar like the menu does
+function navStat(f) { if (G.running && !G.ended) NAV.hub = true; f(); }
+function navGo(k) {
+  const f = navGoals()[k]; if (!f) return;
+  if (k === 'farms' || k === 'camps' || k === 'cup') { S.navSeen = S.navSeen || {}; if (!S.navSeen[k]) { S.navSeen[k] = 1; save(); } }
+  try { SFX.play(navIsTab() ? 'nav' : 'ui'); } catch (e) {}
+  f();
+}
+function navIsTab() { return !!NAV.tabTap; }
+document.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest('[data-go]'); if (!b || b.disabled) return; e.preventDefault(); NAV.tabTap = !!b.closest('#nav'); navGo(b.dataset.go); NAV.tabTap = false; });
+// ---- every button sounds, and every tap lands ----
+// A button whose own code plays no sound gets a light click. A tap that the browser drops (a finger lifted on the
+// same button, with no click following) is turned into a click, so buttons on pop-ups never feel dead.
+const UI_SEL = 'button, a[href], [role="button"], label.stRow, label.bcCheck, .jnNode';
+let uiClick = null, uiDown = null;
+document.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest(UI_SEL); uiClick = { el: b, t: performance.now() }; if (b) b.__uiN = SFX.played; }, true);
+window.addEventListener('click', e => { const b = e.target && e.target.closest && e.target.closest(UI_SEL); if (!b || b.disabled || b.closest('#scene')) return; if (SFX.played === b.__uiN) SFX.play('ui'); });
+document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; const b = e.target && e.target.closest && e.target.closest('button'); uiDown = b && !b.disabled && !b.closest('#scene') ? { el: b, x: e.clientX, y: e.clientY, t: performance.now() } : null; }, true);
+document.addEventListener('pointerup', e => {
+  const d = uiDown; uiDown = null; if (!d || e.pointerType === 'mouse') return;
+  const b = e.target && e.target.closest && e.target.closest('button');
+  if (b !== d.el || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || performance.now() - d.t > 900) return;
+  setTimeout(() => { if (!document.contains(b) || b.disabled) return; if (uiClick && uiClick.el === b && uiClick.t >= d.t) return; b.click(); }, 320);
+}, true);
+function navRunning() { return G.running && !G.practice && !G.tutorial && !G.ended; }
+function navPlay() { if (navRunning()) { closeSheet(); return; } startShift(); }
+// invite-only places this player can see (exactly the featOn gates the old menu used)
+function navPlaces() {
+  const out = [];
+  if (featOn('farms')) out.push({ k: 'farms', t: 'Farm partners', s: () => { const n = typeof farmPartners === 'function' ? farmPartners().length : 0; return n ? `${n} of ${FARMS.length} partners · beans` : 'Win your first farm'; }, art: () => beanArt(BEAN[FARMS[0].id], 60), c: 'green' });
+  if (featOn('camps')) out.push({ k: 'camps', t: 'Barista camps', s: () => { const enr = CAMPS.find(c => S.camps.enr[c.id] && !S.camps.grad[c.id]); return !campsUnlocked() ? 'For seasoned baristas' : enr ? `Studying at ${enr.n}` : `${campGradCount()} of ${CAMPS.length} graduated`; }, art: () => campFace('nena', 'nvFace'), c: 'violet', id: 'cpHomeBtn' });
+  if (featOn('camps')) out.push({ k: 'cup', t: 'Golden Pitcher Cup', s: () => { const nx = GP_LV.find(l => !S.gpc.won[l.id]); return !gpUnlocked() ? 'Graduate a camp to enter' : nx ? `Next: ${nx.n} · fame ${S.gpc.fame}` : `Champion · fame ${S.gpc.fame}`; }, art: () => gpTrophySVG(GP_LV[3], 46), c: 'gold', id: 'gpHomeBtn' });
+  return out;
+}
+function navNew(k) { return !(S.navSeen && S.navSeen[k]); }
+function navAffordable() { return GEAR.filter(g => { const nx = g.tiers[tier(g.id) + 1]; return g.group !== 'Farm stall' && nx && S.coins >= nx.cost; }).length; }
+function navQuestNear() { return (S.quests || []).filter(q => q.prog / q.need >= 0.6 && q.prog < q.need).length; }
+function navTile(o) {
+  const sub = typeof o.s === 'function' ? o.s() : o.s, art = typeof o.art === 'function' ? o.art() : o.art;
+  const tag = o.badge ? `<i class="nvTag${o.badge === 'NEW' ? ' new' : ''}">${o.badge}</i>` : '';
+  return `<button class="nvTile c-${o.c}${o.wide ? ' wide' : ''}" data-go="${o.k}"${o.id ? ` id="${o.id}"` : ''}><span class="nvArt">${art}</span><span class="nvTx"><b>${o.t}</b><small>${sub}</small></span>${tag}</button>`;
+}
+// the tiles on the café hub
+function navHubTiles() {
+  const qd = (S.quests || []).filter(q => q.prog >= q.need).length, near = navQuestNear(), unl = DRINKS.filter(d => d.lvl <= S.lvl).length;
+  const tiles = [
+    { k: 'quests', t: 'Daily quests', s: S.quests.length ? `${S.quests.length} active${near ? ` · ${near} almost done` : ''}` : 'New quests soon', art: NAV_ART.quests, c: 'teal', badge: near ? String(near) : '' },
+    { k: 'recipes', t: 'Recipe book', s: `${unl} of ${DRINKS.length} drinks`, art: NAV_ART.recipes, c: 'amber' },
+    { k: 'practice', t: 'Practice latte art', s: 'Pour with no guests', art: NAV_ART.practice, c: 'rose' },
+    { k: 'brag', t: 'Brag & challenge', s: 'Share your best card', art: NAV_ART.brag, c: 'blue' }
+  ];
+  const places = navPlaces().map(p => Object.assign(p, { badge: navNew(p.k) ? 'NEW' : '' }));
+  return { tiles, places };
+}
+// ---- paint: active tab, badges, Play label, top-bar extras ----
+function navBadge(k, v) {
+  const b = document.querySelector(`#nav [data-go="${k}"] .nvB`); if (!b) return;
+  b.hidden = !v; b.textContent = v === true ? '' : (v || ''); b.classList.toggle('dot', v === true);
+}
+function navPaint() {
+  if (typeof NAV === 'undefined' || !NAV || !$('nav') || !S.jn) return;
+  document.querySelectorAll('#nav [data-go]').forEach(b => { const on = b.dataset.go === NAV.tab; b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  navBadge('journey', jnClaimable() ? '!' : '');
+  const af = navAffordable(); navBadge('shop', af ? String(af) : '');
+  navBadge('home', NAV.tab !== 'home' && navPlaces().some(p => navNew(p.k)) ? true : '');
+  const hub = document.body.classList.contains('hubOn');
+  const fs = $('fameStat'); if (fs) { const on = hub && typeof gpOn === 'function' && gpOn() && S.gpc; fs.hidden = !on; if (on) $('fame').textContent = S.gpc.fame || 0; }
+  const cs = $('clockStat'); if (cs) cs.classList.toggle('nvAway', hub && !G.running);
+  const x = $('sheetClose'); if (x) x.classList.toggle('nvHide', hub && NAV.root);
+}
+// called by openSheet: is this a menu screen (tab bar on) or a sheet over the bar during play?
+function navSheet(modal, prevOpen) {
+  NAV.root = false;
+  const hub = !modal && (!G.running || G.ended || NAV.hub);
+  $('nav').hidden = !hub; document.body.classList.toggle('hubOn', hub); $('sheet').classList.toggle('hub', hub);
+  const body = $('sheetBody'); body.classList.remove('slL', 'slR', 'swap');
+  if (hub && prevOpen) { $('sheetBox').style.animation = 'none'; void body.offsetWidth; body.classList.add('swap'); } else $('sheetBox').style.animation = '';
+  navPaint();
+}
+function navClosed() { NAV.hub = false; NAV.root = false; $('nav').hidden = true; document.body.classList.remove('hubOn'); $('sheet').classList.remove('hub'); navPaint(); }
+// a tab's main screen calls this right after openSheet
+function navSet(t, root) {
+  const old = NAV.tab; NAV.tab = t; NAV.root = root !== false;
+  const body = $('sheetBody');
+  if (old !== t && $('sheet').classList.contains('hub')) { body.classList.remove('swap', 'slL', 'slR'); void body.offsetWidth; body.classList.add(NAV_ORDER.indexOf(t) > NAV_ORDER.indexOf(old) ? 'slR' : 'slL'); }
+  navPaint();
+}
+// the X on a menu screen goes back to its tab; on a tab's own screen there is no X (use the tabs or Play)
+function navBack() { if ($('sheet').classList.contains('hub') && !NAV.root) { navGoals()[NAV.tab](); return true; } return false; }
+// ---- the "Me" screen: profile, difficulty, settings, controls, about ----
+function navRow(k, ic, t, s, extra) { return `<button class="nvRow" data-go="${k}"><span class="nvRi">${ic}</span><span class="nvTx"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${extra || ''}<svg class="nvChev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>`; }
+const NAV_RI = {
+  settings: '<svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7z"/><path d="M19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7.6 7.6 0 01-2 1.2l-.3 2h-4l-.3-2a7.6 7.6 0 01-2-1.2l-1.9.7-2-3.4 1.6-1.2a7.7 7.7 0 010-2.9L2.6 9.4l2-3.4 1.9.7a7.6 7.6 0 012-1.2l.3-2h4l.3 2a7.6 7.6 0 012 1.2l1.9-.7 2 3.4-1.6 1.2a7.7 7.7 0 010 2.9z"/></svg>',
+  controls: '<svg viewBox="0 0 24 24"><path d="M5 20l4-11 6 6zM9 9l6-6 6 6-6 6"/></svg>',
+  about: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+  rate: '<svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>',
+  install: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>'
+};
+function openMore() {
+  const st = S.stats, need = xpNeed(S.lvl), fame = typeof gpOn === 'function' && gpOn() && S.gpc ? S.gpc.fame || 0 : null;
+  openSheet(`<div class="meCard"><span class="meAv"><b>${S.lvl}</b><small>LEVEL</small></span><span class="meTx"><span class="k">YOUR BARISTA</span><b>${rankName(S.lvl)}</b>
+      <span class="meXp"><i style="width:${Math.min(100, S.xp / need * 100)}%"></i></span><small>${S.xp} / ${need} XP to level ${S.lvl + 1}</small></span></div>
+    <div class="meStats"><div><b>${S.coins}</b><span>coins</span></div><div><b>${S.rep.toFixed(1)}</b><span>café rating</span></div>${fame != null ? `<div><b>${fame}</b><span>fame</span></div>` : `<div><b>${st.served}</b><span>drinks served</span></div>`}
+      <div><b>${st.five}</b><span>five-star drinks</span></div><div><b>${st.bestShift}</b><span>best shift</span></div><div><b>${Math.round((st.bestArt || 0) * 100)}%</b><span>best latte art</span></div></div>
+    <h3>Difficulty</h3>${modePicker()}
+    <h3>Game</h3><div class="nvRows">${navRow('settings', NAV_RI.settings, 'Settings & tutorial', 'Sound, reminders, early access, progress')}${navRow('controls', NAV_RI.controls, 'Latte art controls', 'Tune how the pour feels')}${window.bcCanInstall && window.bcCanInstall() ? navRow('install', NAV_RI.install, 'Install the app', 'Full screen, plays offline') : ''}</div>
+    <h3>Barista City</h3><div class="nvRows">${navRow('rate', NAV_RI.rate, 'Rate it', 'Under a minute, keeps it free')}${navRow('about', NAV_RI.about, 'About', BC_VERSION)}</div>`, false);
+  bindModePicker(openMore); navSet('more');
+}
+
+// ---- guides behind the top-bar numbers: what it is, where you stand, how to get more ----
+function gdWay(ic, t, sub, val, on) { return `<div class="gdWay${on ? ' on' : ''}"><i>${ic}</i><span><b>${t}</b><small>${sub}</small></span>${val != null && val !== '' ? `<em>${val}</em>` : ''}</div>`; }
+const GD_BEAN = '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="7" ry="9.5" fill="#c98a4b"/><path d="M12 3c-3 5 3 13 0 18" stroke="#5a3320" stroke-width="1.6" fill="none"/></svg>';
+const GD_STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill="#f2b632"/></svg>';
+const GD_TRO = '<svg viewBox="0 0 24 24"><path d="M7 4h10v3a5 5 0 01-10 0z" fill="#f2b632"/><path d="M7 5H4.5a2.5 2.5 0 005 2.5M17 5h2.5a2.5 2.5 0 01-5 2.5" stroke="#f2b632" stroke-width="1.6" fill="none"/><path d="M10.5 12h3v4h-3zM8 17h8v3H8z" fill="#f2b632"/></svg>';
+function navNextGear() {
+  let best = null; for (const g of GEAR) { if (g.group === 'Farm stall') continue; const nx = g.tiers[tier(g.id) + 1]; if (nx && (!best || nx.cost < best.cost)) best = { g, cost: nx.cost, name: nx.name }; } return best;
+}
+function openCoins() {
+  fillQuests();
+  const st = S.stats, af = navAffordable(), nx = navNextGear(), qc = (S.quests || []).reduce((a, q) => a + (q.prog < q.need ? q.coins : 0), 0);
+  const jn = S.jn ? jnCur().m.map(jnMis).filter(m => !S.jn.claimed[m.id]).reduce((a, m) => a + (m.c || 0), 0) : 0, jReady = typeof jnClaimable === 'function' && jnClaimable();
+  const jar = tier('tipjar') > 0;
+  openSheet(`<div class="gdHero c-amber"><span class="gdIc">${GD_BEAN}</span><span><span class="gdBig">${S.coins}</span><small>coins to spend · ${st.served} drinks served over ${st.shifts} shifts</small></span></div>
+    ${nx ? `<p class="note" style="margin-top:12px!important">${af ? `You can buy <b style="color:var(--gold)">${af} upgrade${af > 1 ? 's' : ''}</b> right now.` : `Next upgrade: <b>${nx.g.name}</b> (${nx.name}) for ${nx.cost}. You need <b style="color:var(--gold)">${nx.cost - S.coins} more</b>.`}</p>
+      ${!af ? `<div class="gdBar"><i style="width:${Math.min(100, S.coins / nx.cost * 100)}%"></i></div>` : ''}` : '<p class="note">Every upgrade is maxed. Coins now go to the farm stall and the cups.</p>'}
+    <h3>How to earn more</h3><div class="gdWays">
+      ${gdWay('1', 'Make each drink right', 'A perfect drink pays up to 1.4 times its price. A sloppy one pays about half.')}
+      ${gdWay('2', 'Serve fast for tips', 'Tips grow with quality and how much patience the guest has left.' + (jar ? ' Your tip jar adds 20%.' : ' The tip jar upgrade adds 20%.'), '', jar)}
+      ${gdWay('3', 'Pour latte art', 'Art on a drink that didn\u2019t ask for it earns an extra art tip.')}
+      ${gdWay('4', 'Chain drinks into combos', 'Serve the next guest within 12 seconds. Each link adds coins.')}
+      ${gdWay('5', 'Finish an S shift', 'No walkouts and 4.6 stars or more: +40 coins.')}
+      ${gdWay('6', 'Daily quests', 'Finish a quest and a new one takes its place.', qc ? '+' + qc : '')}
+      ${gdWay('7', 'Journey missions and chests', jReady ? 'You have a reward ready to claim.' : 'Claim each mission, then open the stage chest.', jn ? '+' + jn : '', jReady)}
+    </div>
+    <div class="gdAct"><button class="big warm" data-go="shop">Upgrades</button><button class="big" data-go="${jReady ? 'journey' : 'quests'}">${jReady ? 'Claim reward' : 'Daily quests'}</button></div>`, false);
+}
+function openRating() {
+  const st = S.stats, r = S.rep, after = s => Math.min(5, r * 0.9 + s * 0.1).toFixed(2), goal = 4.5, toGoal = r >= goal ? 0 : Math.ceil(Math.log((5 - goal) / (5 - r)) / Math.log(0.9));
+  const pct = st.served ? Math.round(st.five / st.served * 100) : 0;
+  openSheet(`<div class="gdHero c-gold"><span class="gdIc">${GD_STAR}</span><span><span class="gdBig">${r.toFixed(1)}</span><small>café rating out of 5 · ${pct}% of your drinks were five-star</small></span></div>
+    <p class="note" style="margin-top:12px!important">Your rating follows your recent drinks. Each drink pulls it a little toward that drink's stars.</p>
+    <div class="gdWays">
+      ${gdWay('5★', 'Next drink at five stars', 'Your rating goes to ' + after(5) + '.', '+' + (after(5) - r).toFixed(2), true)}
+      ${gdWay('3★', 'Next drink at three stars', 'Your rating goes to ' + after(3) + '.', (after(3) - r).toFixed(2))}
+      ${r < goal ? gdWay('4.5', 'The Master barista goal', `About ${toGoal} five-star drink${toGoal > 1 ? 's' : ''} in a row gets you to 4.5.`) : gdWay('4.5', 'Master barista goal', 'You\u2019re above 4.5. Keep it there as you level up.', '', true)}
+    </div>
+    <h3>How to raise it</h3><div class="gdWays">
+      ${gdWay('1', 'Match the order exactly', 'Right cup, right shot, right milk and foam. Check the ticket before you serve.')}
+      ${gdWay('2', 'Serve before patience runs out', 'A guest who walks out pulls a high rating down. You\u2019ve had ' + st.walkouts + ' walkout' + (st.walkouts === 1 ? '' : 's') + '.')}
+      ${gdWay('3', 'Pull perfect shots and steam well', 'The shot and milk meters on the bar show the sweet spot.')}
+      ${gdWay('4', 'Pour the art they asked for', 'A clean heart, tulip or rosetta lifts the stars.')}
+    </div>
+    <div class="res" style="margin-top:12px"><div><b>${st.five}</b><span>five-star drinks</span></div><div><b>${st.bestStreak || 0}</b><span>best five-star streak</span></div><div><b>${st.walkouts}</b><span>walkouts</span></div></div>
+    <div class="gdAct"><button class="big warm" data-go="recipes">Recipe book</button><button class="big" data-go="practice">Practice latte art</button></div>`, false);
+}
+function openFame() {
+  if (!(typeof gpOn === 'function' && gpOn() && S.gpc)) { openHome(); return; }
+  const c = S.gpc, next = GP_LV.find(l => !c.won[l.id]), won = GP_LV.filter(l => c.won[l.id]);
+  openSheet(`<div class="gdHero c-violet"><span class="gdIc">${GD_TRO}</span><span><span class="gdBig">${c.fame || 0}</span><small>fame · ${won.length} of ${GP_LV.length} cups won · ${c.roundsWon || 0} rounds won</small></span></div>
+    <p class="note" style="margin-top:12px!important">Fame comes from the Golden Pitcher Cup. It shows how well known your café is, and the Journey asks for it.</p>
+    <h3>Each cup's fame</h3><div class="gdWays">${GP_LV.map(l => gdWay(c.won[l.id] ? '✓' : l.lv, l.n, c.won[l.id] ? 'Won' : `Opens at level ${l.lv} · ${l.fee} coins to enter · win ${l.win} coins`, '+' + l.fame, !!c.won[l.id])).join('')}</div>
+    <h3>How to earn more</h3><div class="gdWays">
+      ${gdWay('1', 'Graduate from a camp', 'The cup opens once you graduate from a Barista camp.')}
+      ${gdWay('2', 'Win cup rounds', 'Set art, free pour and the mirror pair. The judges score each one.')}
+      ${gdWay('3', 'Hang plaques', 'Plaques on your wall add tips to every latte art drink.')}
+    </div>
+    <div class="gdAct"><button class="big warm" data-go="camps">Barista camps</button><button class="big" data-go="cup">${next ? 'Open the cup' : 'Your trophies'}</button></div>`, false);
 }
 
 // ---------------- Sheets ----------------
 function openSheet(html, modal) {
+  const prevOpen = !$('sheet').hidden;
   $('sheetBody').innerHTML = html; $('sheet').hidden = false; $('sheet').style.display = 'flex'; $('sheet').dataset.modal = modal ? '1' : '';
-  $('sheetBox').scrollTop = 0;
+  $('sheetBox').scrollTop = 0; navSheet(modal, prevOpen);
 }
 function closeSheet() {
-  $('sheet').hidden = true; $('sheet').style.display = 'none'; clearTimeout(resultTimer);
+  $('sheet').hidden = true; $('sheet').style.display = 'none'; clearTimeout(resultTimer); navClosed();
   if (G.practice && !G.guests.some(g => g.state !== 'leaving')) endPractice();
 }
 function heroCup() { const s = specFor(DRINK.cappuccino, 20, false), d = idealDrink(s); return cupSVG('cap', d); }
 function modePicker() {
-  return `<div class="list">${Object.entries(MODES).map(([k, m]) => `<button class="toggle${(S.settings.mode || 'easy') === k ? ' on' : ''}" data-mode="${k}"><span><b>${m.name}</b><br><small class="note">${m.text}</small></span><span class="sw"></span></button>`).join('')}</div>`;
+  const cur = S.settings.mode || 'easy', ic = { easy: '<path d="M5 12l4 4 10-10"/>', barista: '<path d="M4 9h13v5a6 6 0 01-6 6h-1a6 6 0 01-6-6z"/><path d="M17 11h1.5a2.5 2.5 0 010 5H17"/>', pro: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>' };
+  return `<div class="mdSeg" role="radiogroup" aria-label="Difficulty">${Object.entries(MODES).map(([k, m]) => `<button class="mdOpt${cur === k ? ' on' : ''}" data-mode="${k}" role="radio" aria-checked="${cur === k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ic[k]}</svg><b>${m.name}</b><small>${m.pay === 1 ? 'Coins ×1' : m.pay > 1 ? 'Coins +15%' : 'Coins ×0.9'}</small></button>`).join('')}</div><p class="mdTxt">${MODES[cur].text}</p>`;
 }
 function bindModePicker(reopen) { document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { S.settings.mode = b.dataset.mode; save(); reopen(); applyHint(); }); }
 function openHome() {
   fillQuests(); if (!S.jn) jnInit();
   const goalDone = S.lvl >= GOAL_LEVEL && S.rep >= 4.5;
-  const running = G.running && !G.practice && !G.tutorial;
-  openSheet(`<div class="jnStreet">${JN_STREET}<span class="jnWho"><b>${S.lvl}</b>${rankName(S.lvl)}</span></div>
-    ${S.tutDone ? jnBoard() : ''}
-    ${farmHome()}
-    ${campHome()}
-    ${running ? '<button class="big" id="resumeBtn">Back to the bar</button>' : `<button class="big" id="openBtn">${S.tutDone ? 'Open the café' : 'Start the tutorial'}</button>`}
-    <div class="res"><div><b>${S.coins}</b><span>coins</span></div><div><b>${S.rep.toFixed(1)}</b><span>café rating</span></div><div><b>${S.stats.served}</b><span>drinks served</span></div></div>
-    <p class="note">${goalDone ? 'You did it: Master barista with a 5-star café. Keep going for Coffee legend.' : `Goal: reach Master barista (level ${GOAL_LEVEL}) with a café rating of 4.5+ stars.`}</p>
-    <h3>Daily quests</h3><div class="list">${S.quests.map(questCard).join('')}</div>
-    <h3>Difficulty</h3>${modePicker()}
-    <div class="pair" style="margin-top:14px"><button class="big warm" id="recBtn">Recipe book</button><button class="big warm" id="shopBtn">Upgrades</button></div>`, false);
+  const running = navRunning(), H = navHubTiles();
+  const events = farmHome();
+  openSheet(`<div class="jnStreet hbHero">${JN_STREET}<span class="jnWho"><b>${S.lvl}</b>${rankName(S.lvl)}</span></div>
+    ${running ? '<button class="big hbGo" id="resumeBtn">Back to the bar</button>' : `<button class="big hbGo" id="openBtn">${S.tutDone ? 'Open the café' : 'Start the tutorial'}</button>`}
+    <p class="note hbGoal">${goalDone ? 'You did it: Master barista with a 5-star café. Keep going for Coffee legend.' : `Goal: reach Master barista (level ${GOAL_LEVEL}) with a café rating of 4.5+ stars.`}</p>
+    <h3 class="hbH">Your café</h3><div class="nvGrid">${H.tiles.map(navTile).join('')}</div>
+    ${H.places.length ? `<h3 class="hbH">Early access <span class="hbPill">invite</span></h3><div class="nvGrid">${H.places.map(navTile).join('')}</div>` : ''}
+    ${events ? `<div class="hbEvents">${events}</div>` : ''}
+    ${S.tutDone ? `<h3 class="hbH">Barista journey</h3>${jnBoard()}` : ''}`, false);
   if ($('openBtn')) $('openBtn').onclick = startShift;
   if ($('resumeBtn')) $('resumeBtn').onclick = closeSheet;
-  $('recBtn').onclick = openRecipes; $('shopBtn').onclick = openShop; bindModePicker(openHome); jnBind(openHome); farmBindHome(openHome); campBindHome(); jnDot();
+  jnBind(openHome); farmBindHome(openHome); jnDot(); navSet('home');
   if (!S.welcomed) welcome();
 }
 function welcome() {
@@ -3592,6 +4206,7 @@ function openShop() {
       return `<div class="card gaCard"><button class="gaThumb" data-look="${g.id}" aria-label="See ${L[show][0]} big">${gaPic(g.id, show)}<span class="gaZoom">${nx ? 'Next' : 'Yours'} · tap to see</span></button>
         <div class="gaInfo"><b>${g.name}</b>${nx ? `<button class="buy" data-buy="${g.id}" ${S.coins < nx.cost ? 'disabled' : ''}>${nx.cost} coins</button>` : '<span class="pill">Maxed</span>'}
         <div class="sub">Now: <b style="color:var(--cream)">${L[t][0]}</b> · ${cur.name}${tierText(g.id, t) ? '. ' + tierText(g.id, t) : ''}${nx ? `<br>Next: <b style="color:var(--cream)">${L[t + 1][0]}</b> · ${nx.name}. ${tierText(g.id, t + 1)}` : ''}</div></div></div>`; }).join('')}</div>`, false);
+  navSet('shop');
   document.querySelectorAll('[data-look]').forEach(b => b.onclick = () => openGearLook(b.dataset.look));
   document.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { shopTab = b.dataset.sg; openShop(); });
   document.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => {
@@ -3619,34 +4234,37 @@ function openGearLook(id, show) {
 let resetArmed = false;
 function openSettings() {
   const st = S.settings;
-  openSheet(`<h2>Settings</h2><h3>Difficulty</h3>${modePicker()}
-    ${machNew() && tier('machine') === 3 ? `<h3>Smart group screens</h3><div class="setrow wide"><span>Show each shot's weight and time, and the cup on the tray</span><input type="checkbox" id="smartOn" ${S.settings.smartScreen !== false ? 'checked' : ''} style="width:26px;height:26px"></div><p class="note">On your Brevora Tre. Easy and Barista always show them. On Pro you can turn them off to keep it a pure skill test.</p>` : ''}
-    <h3>Sound</h3>
-    <div class="setrow"><span>Music</span><input type="range" id="vMusic" min="0" max="1" step="0.05" value="${st.music}"></div>
-    <div class="setrow"><span>Café sounds</span><input type="range" id="vAmb" min="0" max="1" step="0.05" value="${st.amb}"></div>
-    <div class="setrow"><span>Machines</span><input type="range" id="vSfx" min="0" max="1" step="0.05" value="${st.sfx}"></div>
-    <h3>Learn</h3><button class="big warm" id="tutBtn">Replay the tutorial</button>
-    <h3>Game stats</h3><div class="setrow wide"><span>Share gameplay stats with the developer</span><input type="checkbox" id="shareStats" ${S.settings.shareStats === true ? 'checked' : ''} style="width:26px;height:26px"></div>
-    <p class="note">Sends your level, coins, drinks, scores, latte art, shift results, farm partners, beans, calibration and certificates, device and approximate location so the game can be tuned. Turning it off also deletes what was sent. <a href="#" id="shareWhat">What's sent</a></p>
-    <h3>Reminders</h3><div class="setrow wide"><span>Remind me after a day away</span><input type="checkbox" id="remindOn" ${S.settings.remind === true ? 'checked' : ''} style="width:26px;height:26px"></div>
-    <p class="note">${pushOk() ? 'One friendly notification about your next mission or reward when you haven\u2019t played for a day. Never at night, at most one per time away.' : pushIos() ? 'On iPhone, add the game to your Home Screen first, then you can turn reminders on.' : 'This browser can\u2019t show game reminders.'}</p>
-    ${featSettingsHtml()}
-    <h3>Progress</h3><p class="note">Move your progress to another copy of Barista City, like Dev and Beta, or another phone.</p>
-    <div class="pair"><button class="big warm" id="expBtn">Export progress</button><button class="big warm" id="impBtn">Import progress</button></div>
-    <div id="saveBox"></div>
-    <button class="big red" id="resetBtn" style="margin-top:12px">Reset all progress</button>`, false);
+  const SI = { mode: '<path d="M4 20h16M6 16l4-9 4 6 3-4 3 7"/>', sound: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/>', learn: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>', stats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20a2 2 0 004 0"/>', save: '<path d="M12 3v12M7 10l5 5 5-5M5 20h14"/>', smart: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M9 20h6"/>' };
+  const hd = (k, t) => `<h3 class="stH"><span class="stI"><svg viewBox="0 0 24 24" aria-hidden="true">${SI[k]}</svg></span>${t}</h3>`;
+  const sw = (id, on, label) => `<label class="stRow"><span>${label}</span><input type="checkbox" class="stSw" id="${id}" ${on ? 'checked' : ''}></label>`;
+  const vol = (id, label, v) => `<label class="stVol"><span>${label}</span><input type="range" id="${id}" min="0" max="1" step="0.05" value="${v}"><em>${Math.round(v * 100)}</em></label>`;
+  openSheet(`<h2>Settings</h2>
+    <section class="stCard">${hd('mode', 'Difficulty')}${modePicker()}</section>
+    ${machNew() && tier('machine') === 3 ? `<section class="stCard">${hd('smart', 'Smart group screens')}${sw('smartOn', S.settings.smartScreen !== false, 'Show each shot\'s weight and time, and the cup on the tray')}<p class="note">On your Brevora Tre. Easy and Barista always show them. On Pro you can turn them off to keep it a pure skill test.</p></section>` : ''}
+    <section class="stCard">${hd('sound', 'Sound')}${vol('vMusic', 'Music', st.music)}${vol('vAmb', 'Café sounds', st.amb)}${vol('vSfx', 'Machines and buttons', st.sfx)}</section>
+    <section class="stCard">${hd('learn', 'Learn')}<button class="big warm" id="tutBtn">Replay the tutorial</button></section>
+    <section class="stCard">${hd('bell', 'Reminders')}${sw('remindOn', S.settings.remind === true, 'Remind me after a day away')}
+      <p class="note">${pushOk() ? 'One friendly notification about your next mission or reward when you haven\u2019t played for a day. Never at night, at most one per time away.' : pushIos() ? 'On iPhone, add the game to your Home Screen first, then you can turn reminders on.' : 'This browser can\u2019t show game reminders.'}</p></section>
+    <section class="stCard">${hd('stats', 'Game stats')}${sw('shareStats', S.settings.shareStats === true, 'Share gameplay stats with the developer')}
+      <p class="note">Sends your level, coins, drinks, scores, latte art, shift results, farm partners, beans, calibration and certificates, device and approximate location so the game can be tuned. Turning it off also deletes what was sent. <a href="#" id="shareWhat">What's sent</a></p></section>
+    <section class="stCard stFeat">${featSettingsHtml()}</section>
+    <section class="stCard">${hd('save', 'Progress')}<p class="note">Move your progress to another copy of Barista City, like Dev and Beta, or another phone.</p>
+      <div class="pair"><button class="big warm" id="expBtn">Export progress</button><button class="big warm" id="impBtn">Import progress</button></div>
+      <div id="saveBox"></div>
+      <button class="big red" id="resetBtn" style="margin-top:12px">Reset all progress</button></section>`, false);
+  navSet('more', false);
   $('remindOn').onchange = async e => { if (e.target.checked) { const ok = await pushOn(); e.target.checked = ok; if (ok) toast('Reminders are on.', 'good'); } else { await pushOff(); toast('Reminders are off.'); } };
   $('shareStats').onchange = e => { bcSetShare(e.target.checked); toast(e.target.checked ? 'Thanks! Your stats will help tune the game.' : 'Stats sharing is off. What was sent is being deleted.'); };
   $('shareWhat').onclick = e => { e.preventDefault(); bcStatsNotice(openSettings); };
   $('expBtn').onclick = saveExportUI; $('impBtn').onclick = saveImportUI; featSettingsBind();
   if ($('smartOn')) $('smartOn').onchange = e => { S.settings.smartScreen = e.target.checked; save(); if ($('dyn')) liveScene(); toast(e.target.checked ? 'Smart screens on.' : mode() === 'pro' ? 'Smart screens off. Trust your eyes.' : 'Smart screens off for Pro. Easy and Barista still show them.'); };
   bindModePicker(openSettings);
-  const vol = (id, k) => $(id).oninput = e => { st[k] = +e.target.value; SFX.setVol(k, st[k]); save(); };
-  vol('vMusic', 'music'); vol('vAmb', 'amb'); vol('vSfx', 'sfx');
+  const vol2 = (id, k) => $(id).oninput = e => { st[k] = +e.target.value; SFX.setVol(k, st[k]); save(); const em = e.target.parentNode.querySelector('em'); if (em) em.textContent = Math.round(st[k] * 100); };
+  vol2('vMusic', 'music'); vol2('vAmb', 'amb'); vol2('vSfx', 'sfx');
   $('tutBtn').onclick = () => { if (G.running && !G.practice && !G.tutorial) { toast('Finish the shift first'); return; } closeSheet(); SFX.init(); startAudio(); startTutorial(); };
   $('resetBtn').onclick = () => {
     if (!resetArmed) { resetArmed = true; $('resetBtn').textContent = 'Tap again to erase everything'; setTimeout(() => resetArmed = false, 3000); return; }
-    S = fresh(); jnInit(); farmInit(); campInit(); save(); resetArmed = false; G.running = false; G.tutorial = false; G.guests = []; resetWorld(); renderAll(); openHome();
+    S = fresh(); jnInit(); farmInit(); campInit(); gpInit(); save(); resetArmed = false; G.running = false; G.tutorial = false; G.guests = []; resetWorld(); renderAll(); openHome();
   };
 }
 
@@ -3668,13 +4286,8 @@ function startAudio() {
 for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) document.addEventListener(ev, () => startAudio(), { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { SFX.pause(); if (G.running) pauseGame(true); saveShift(); } else if (!G.paused) SFX.resume(); });
 window.addEventListener('pagehide', () => { if (G.running) { pauseGame(true); } saveShift(); });
-$('menuBtn').onclick = () => { $('drawer').hidden = false; };
-$('drawerBg').onclick = () => { $('drawer').hidden = true; };
-document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
-  $('drawer').hidden = true;
-  ({ home: openHome, journey: () => openJourney(), farms: () => openPantry(), camps: () => { campTab = 'camps'; openCamps(); }, recipes: openRecipes, shop: openShop, quests: openQuests, settings: openSettings })[b.dataset.go]();
-});
-$('sheetClose').onclick = () => closeSheet();
+$('menuBtn').onclick = () => { NAV.hub = true; try { SFX.play('tap'); } catch (e) {} openHome(); };
+$('sheetClose').onclick = () => { if (!navBack()) closeSheet(); };
 $('soundBtn').onclick = () => { S.settings.muted = !S.settings.muted; SFX.mute(S.settings.muted); save(); updateTop(); };
 $('goBtn').onclick = startShift;
 
@@ -3786,6 +4399,7 @@ Object.assign(window.__bc, { pauseGame, resumeGame, saveShift, restoreShift, sho
 Object.assign(window.__bc, { MACH, mach, smartScreens, pmGroupScreen });
 Object.assign(window.__bc, { bcSnap, featOn, featSet, featNudge, featNudgeDue, featNudgeSheet, bcEmailFile, bcEmailCheck, featClaimUI, featCelebrate, featRefresh, openShop, openSettings, openHome, openPantry, openStall, openFarms, openCerts, openLetter, openBean, farmAccept, farmOnServe, farmShiftStart, farmSummary, farmHome, farmTrust, trustLvl, farmMastery, openCalibrate, calPull, calTarget, calMul, BEANS, FARMS, gramsOf, activeBean, freshOf });
 campExpose();
+gpExpose();
 
 // =====================================================================
 // Latte art. The phone is the cup (tilt it, knock it on the table),
@@ -3867,7 +4481,7 @@ function artIntro() {
     ${a.need ? '' : `<div class="artPats">${pats}</div>`}
     ${CART[a.target] ? '<div class="cpDemo" id="artDemoC"></div>' : '<canvas id="artDemo" width="220" height="220"></canvas>'}
     <ol class="artHow">${artSteps(a.target).map(s => `<li>${s}</li>`).join('')}</ol>
-    <p class="artTiltTip">On a phone, tilt is part of it: tip the phone toward the pitcher (right side down) while you pour, then bring it back to level as you drag left. Computers skip this.</p>
+    <p class="artTiltTip">${CART[a.target] && campNoTilt(a.target) ? 'This one pours into a level cup: keep the phone flat the whole time. Tap the cup to settle the milk.' : CART[a.target] && !CART[a.target].moves.some(m => m.k === 'pull') ? 'On a phone, tilt is part of it: tip the phone toward the pitcher (right side down) while you fill the centre and pour, then bring it back to level on the last pour. Computers skip this.' : 'On a phone, tilt is part of it: tip the phone toward the pitcher (right side down) while you pour, then bring it back to level as you drag left. Computers skip this.'}</p>
     <button class="big" id="artGo">Start pouring</button>
     <button class="ghost wide" id="artSkip">${a.practice ? 'Close' : a.need ? 'Pour without art' : 'Just pour'}</button>
     <button class="ghost wide" id="artCalBtn">Controls</button></div>`;
@@ -4005,11 +4619,12 @@ function artDraw() {
   x.clearRect(0, 0, g.w, g.h);
   // saucer and cup rim
   x.fillStyle = '#efe6d6'; x.beginPath(); x.arc(g.cx, g.cy, g.R * 1.32, 0, 7); x.fill();
-  x.fillStyle = '#fbf8f2'; x.beginPath(); x.arc(g.cx, g.cy, g.R * 1.1, 0, 7); x.fill();
-  x.strokeStyle = '#d9cfbf'; x.lineWidth = g.R * 0.03; x.stroke();
+  const CL = gpCupLook();                                   // the latte cup you serve in (cup.js)
+  x.fillStyle = CL.body; x.beginPath(); x.arc(g.cx, g.cy, g.R * 1.1, 0, 7); x.fill();
+  x.strokeStyle = CL.rim; x.lineWidth = g.R * (CL.gold ? 0.05 : 0.03); x.stroke();
   // the handle: left while you pour; when the art is revealed the cup turns to serve, art upright and handle on the right
   const turnE = a.final ? (a.reveal == null ? 1 : a.reveal) : 0, phi = Math.PI * (1 - turnE);
-  x.fillStyle = '#fbf8f2'; x.beginPath(); x.ellipse(g.cx + Math.cos(phi) * g.R * 1.22, g.cy + Math.sin(phi) * g.R * 1.22, g.R * 0.16, g.R * 0.3, phi, 0, 7); x.fill(); x.stroke();
+  x.fillStyle = CL.body; x.beginPath(); x.ellipse(g.cx + Math.cos(phi) * g.R * 1.22, g.cy + Math.sin(phi) * g.R * 1.22, g.R * 0.16, g.R * 0.3, phi, 0, 7); x.fill(); x.stroke();
   // the drink surface: crema, then the milk shapes you have poured so far (or the final art)
   const lvl = 0.55 + a.fill * 0.45, sr = g.R * (0.78 + lvl * 0.22);
   x.save(); x.beginPath(); x.arc(g.cx, g.cy, sr, 0, 7); x.clip();
@@ -4063,15 +4678,15 @@ function artDraw() {
       const sg = x.createLinearGradient(tx, ty, sx, sy); sg.addColorStop(0, 'rgba(255,252,245,0.85)'); sg.addColorStop(1, 'rgba(255,252,245,1)');
       x.strokeStyle = sg; x.lineWidth = wdt; x.beginPath(); x.moveTo(tx, ty); x.quadraticCurveTo(sx + 4 * k, ty + 20 * k, sx, sy); x.stroke();
       x.strokeStyle = 'rgba(255,255,255,1)'; x.lineWidth = wdt * 0.3; x.beginPath(); x.moveTo(tx - 2 * k, ty + 2 * k); x.quadraticCurveTo(sx + 2 * k, ty + 22 * k, sx - wdt * 0.15, sy); x.stroke();
-      x.restore();
+      x.restore(); gpSparks(x, sx, sy, k, tt);             // trophy pitcher sparks (cup.js)
     }
     x.save(); x.translate(tx, ty); x.rotate(0.15); x.scale(1.25, 1.25); x.globalAlpha = a.pour ? (a.ph === 'base' ? 0.95 : 0.7) : 0.45;
-    const pt = tier('pitcher'), PC = [['#f4f7f9', '#c9d1d6', '#9aa4ab', '#7d878e'], ['#55545c', '#2b2a30', '#141317', '#0d0c10'], ['#f2b493', '#c97a53', '#8a4529', '#6e3820']][pt];
+    const TP = gpPitcher(), pt = TP ? 2 : tier('pitcher'), PC = TP ? TP.pc : [['#f4f7f9', '#c9d1d6', '#9aa4ab', '#7d878e'], ['#55545c', '#2b2a30', '#141317', '#0d0c10'], ['#f2b493', '#c97a53', '#8a4529', '#6e3820']][pt];
     const pg = x.createLinearGradient(8 * k, 0, 52 * k, 0); pg.addColorStop(0, PC[0]); pg.addColorStop(0.5, PC[1]); pg.addColorStop(1, PC[2]);
     x.fillStyle = pg; x.strokeStyle = PC[3]; x.lineWidth = 1.5;
     x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(10 * k, 2 * k, 14 * k, 10 * k); x.lineTo(46 * k, 10 * k); x.lineTo(50 * k, 62 * k); x.quadraticCurveTo(32 * k, 68 * k, 12 * k, 62 * k); x.lineTo(14 * k, 18 * k); x.quadraticCurveTo(6 * k, 8 * k, 0, 0); x.closePath(); x.fill(); x.stroke();
     x.beginPath(); x.moveTo(46 * k, 20 * k); x.quadraticCurveTo(64 * k, 24 * k, 60 * k, 44 * k); x.quadraticCurveTo(56 * k, 52 * k, 49 * k, 50 * k); x.lineWidth = 5 * k; x.strokeStyle = PC[2]; x.stroke();
-    if (pt) { x.fillStyle = pt === 2 ? '#5a2a14' : '#e8d8c0'; x.font = `800 ${Math.round(7 * k)}px sans-serif`; x.fillText('CIGNETTA', 17 * k, 40 * k); }
+    if (pt) { x.fillStyle = TP ? TP.ink : pt === 2 ? '#5a2a14' : '#e8d8c0'; x.font = `800 ${Math.round(7 * k)}px sans-serif`; x.fillText(TP ? TP.short : 'CIGNETTA', 17 * k, 40 * k); }
     x.restore(); x.globalAlpha = 1;
     x.fillStyle = 'rgba(42,163,146,0.9)'; x.beginPath(); x.arc(sx, sy, 4 * k + 2, 0, 7); x.fill();
   }
@@ -4261,7 +4876,7 @@ function artScore(a) {
     else if (Math.abs(P.off) > 0.28) { lop = clamp((Math.abs(P.off) - 0.28) / 0.4 + 0.1, 0.1, 0.3); flaws.push([0.88, 'Your swipe missed the middle, so one side is bigger. Swipe left through the centre.']); }
     if (P.len < 0.5) flaws.push([0.92, 'Short pull: swipe the whole length of the arrow.']);
   }
-  let bonus = bonus0 + (a.knocks > 0 ? 0.02 : 0) + tier('pitcher') * 0.02;
+  let bonus = bonus0 + (a.knocks > 0 ? 0.02 : 0) + (gpPitcher() ? 2 : tier('pitcher')) * 0.02;   // a trophy pitcher pours like the best pitcher
   if (a.sensor && a.tiltT > 0.8) {                         // the tilt: tipped while pouring, levelled during the drag
     const fr = a.tiltGood / a.tiltT, tl = pull && P.tl;
     if (fr < 0.35) { size *= 0.82; flaws.push([0.78, 'The cup stayed level while you poured, so the milk never pooled and the art came out thin. Tip the phone toward the pitcher (right side down) as you pour.']); }
@@ -4339,7 +4954,7 @@ function artCalTilt(st) {
 Object.assign(window.__bc, { artDraw, artPaint, artLive, artPull, artPhase, artHold, openArt, openArtPractice, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artDemo, artIcon, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 // ---------------- About: public version, features, changelog, install, CSAT survey, update emails ----------------
-const BC_PUB_VER = 'Beta 1.6.2';   // the public (Beta) version name; bump when promoting
+const BC_PUB_VER = 'Beta 1.7';   // the public (Beta) version name; bump when promoting
 const BC_VERSION = (window.BC_ENV === 'dev') ? 'Dev build' : BC_PUB_VER;
 const BC_VER_FULL = () => BC_VERSION + (typeof BC_BUILD !== 'undefined' && BC_BUILD ? ' · build ' + BC_BUILD : '');
 const BC_API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc';
@@ -4357,6 +4972,7 @@ const BC_FEATURES = [
   ['Works offline as an app', 'Install it once and play without internet.'],
 ];
 const BC_CHANGES = [
+  ['Beta 1.7', 'December 29, 2026', ['A new game menu: a tab bar at the bottom with Café, Journey, Upgrades and Me, and a café screen with big tiles for Daily quests, Recipe book, Practice latte art and Brag. Red badges show when a mission is ready to claim or you can buy an upgrade.', 'Tap your coins, café rating or fame at the top to see where you stand and how to earn more.', 'Me holds your profile, difficulty, Settings, Latte art controls, Rate it and About. Settings are easier to read, with clear switches and sliders.', 'Every button now makes a sound, and the tabs have a soft sound of their own.', 'On the Journey map, tap the stage you are on to open the café from there.', 'Early access, for players with the camps invite: the Golden Pitcher Cup, and every camp art now pours like the heart, tulip and rosetta, tipping the phone while you fill.']],
   ['Beta 1.6.2', 'December 29, 2026', ['The hint bar now shows the foam and temperature each milk drink needs, for example 220 ml, silky foam 18–28%, 55–65 °C. On Barista it also names the foam to pick at the steam wand.']],
   ['Beta 1.6.1', 'December 29, 2026', ['If you already gave us your email, on the download page or in the game, the game stops asking for it. About > Updates and Settings > Early access show the address on file instead, and early access is one tap.']],
   ['Beta 1.6', 'December 29, 2026', ['Early access update: barista camps. Seasoned Barista and Pro players with an invite can enroll in six camps, each with its own coach, and learn 16 new latte arts, from the swan and the crown to the 8-layer tulip, the bear, the unicorn and 3D foam art.', 'Watch the coach, practise in drills and pass a three-cup test to graduate Bronze, Silver or Gold. Each camp gives a certificate, a camp-only portrait and a latte cup.', 'Guests order the arts you graduate in and tip more for them.', 'Camps open once you play on Barista or Pro and have strong gear or a strong record. The camps screen shows what is left.', 'Without an invite your game stays exactly as it was.']],
@@ -4719,7 +5335,7 @@ function bcSnap() {
   const st = S.stats, ab = st.artBest || {};
   let jc = null; try { jc = S.jn ? jnCur() : null; } catch (e) {}
   return { jn: S.jn ? { stage: S.jn.stage, cleared: S.jn.cleared.length, claimed: Object.values(S.jn.claimed).filter(v => v === 1).length, total: JN.length, name: jc ? jc.name : null } : null,
-    feat: Object.keys(BC_FEATS).filter(featOn), farm: bcFarmSnap(), camps: campSnap(), lvl: S.lvl, xp: S.xp, coins: S.coins, rep: Math.round(S.rep * 100) / 100, mode: S.settings.mode, gear: S.gear, tutDone: !!S.tutDone,
+    feat: Object.keys(BC_FEATS).filter(featOn), farm: bcFarmSnap(), camps: campSnap(), gpc: gpSnap(), lvl: S.lvl, xp: S.xp, coins: S.coins, rep: Math.round(S.rep * 100) / 100, mode: S.settings.mode, gear: S.gear, tutDone: !!S.tutDone,
     quests: (S.quests || []).map(q => ({ kind: q.kind, need: q.need, prog: q.prog })),
     stats: { served: st.served, five: st.five, shifts: st.shifts, walkouts: st.walkouts, bestShift: st.bestShift, bestArt: st.bestArt, bestStreak: st.bestStreak || 0, bestCombo: st.bestCombo || 0,
       perfectShots: st.perfectShots || 0, quests: st.quests || 0, cleanShifts: st.cleanShifts || 0, playSec: Math.round(st.playSec || 0), drinks: st.drinks || {}, est: st.est || null,
