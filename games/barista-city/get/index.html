@@ -121,7 +121,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
       <p>Barista City is free while it's in beta. To help shape it, this beta keeps a short record of where and on what it's played.</p>
       <label class="check"><input type="checkbox" id="agree">
         <span>I agree that my <b>city and country</b>, my <b>device</b> (phone or computer model, browser, screen size, language and time zone) and my <b>IP address</b> are recorded and logged for research and development, so the game can be fitted to more devices, languages and barista styles, and for future fun features. <a href="#privacy">Privacy note</a></span></label>
-      <label class="check" id="newsLbl"><input type="checkbox" id="news"><span>Also email me when a new version is out (optional).</span></label><p class="small" id="newsHave" hidden></p>
+      <label class="check" id="newsLbl"><input type="checkbox" id="news"><span>Email me when a new version is out, and share my game stats to help improve the game (optional).</span></label><p class="small" id="statsNote">Your game stats (level, scores, drinks, latte art and shift results) go to the developer, shown next to your email. Turn them off anytime in the game's Settings, which deletes them.</p><p class="small" id="newsHave" hidden></p>
       <div id="newsBox" hidden><input type="email" id="email" inputmode="email" autocomplete="email" placeholder="you@example.com"></div>
       <p class="small">Under 13, or below the age of digital consent where you live? Ask a parent or guardian before you agree.</p>
       <button class="btn main wide" id="agreeBtn" disabled>Agree and get my link</button>
@@ -204,8 +204,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section class="privacy" id="privacy">
     <h2>Privacy note</h2>
-    <p><b>What we collect when you agree:</b> your IP address, the approximate city and country we look up from it, your device details (browser and model as your browser reports them, screen size, language and time zone), and the time you agreed and opened your link. Your email only if you ask for update emails. Your answers only if you send the survey or feedback in the game.</p>
-    <p><b>Gameplay stats, only if you turn them on:</b> inside the game you can choose to share your play stats (level, coins, drinks, scores, latte art, shift results, game settings, your Brag card name, device type, language and approximate city and country). They are tied to a random player id, not your email. Turning the switch off in Settings deletes them.</p>
+    <p><b>What we collect when you agree:</b> your IP address, the approximate city and country we look up from it, your device details (browser and model as your browser reports them, screen size, language and time zone), and the time you agreed and opened your link. Your email only if you give it for update emails, and giving it also turns on gameplay stats (below). Your answers only if you send the survey or feedback in the game.</p>
+    <p><b>Gameplay stats:</b> your play stats are level, coins, drinks, scores, latte art, shift results, game settings, your Brag card name, device type, language and approximate city and country. If you give your email on this page, the game shares them from the start and tells you once that they are on. Without an email here, they stay off unless you turn them on in the game. They are tied to a random player id, and if you gave your email, the developer sees them next to it. Turning the switch off in Settings stops them and deletes what was sent.</p>
     <p><b>Early access invites (from before Beta 1.9.0, when every feature opened to everyone):</b> if you leave your email in Settings &gt; Early access, we keep it to send you invites to try new features first. When you accept an invite, we keep the invite's email, a random id for that device, the device type and the time, so the new feature turns on for that device. Ask us to remove them any time at hello@dijaedadula.com.</p>
     <p><b>Reminders, only if you turn them on:</b> if you allow reminders in the game, we keep your browser's push address, your time zone, a random player id, when you last played and a short note on your next mission or reward, so we can send you one reminder after a day away, between 9 AM and 8 PM your time. Turning reminders off in Settings deletes this.</p>
     <p><b>Update notes and messages:</b> the game checks for update notes and messages from the developer. If your device already has a random player id (from stats, reminders, early access or your email), that id is sent so messages meant for you can show, and we note when you read them.</p>
@@ -239,7 +239,9 @@ async function call(body) {
   catch (e) { throw new Error(navigator.onLine === false ? "You're offline. Connect and try again." : 'Could not reach the server. Please try again.'); }
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.'); return j;
 }
-const params = new URLSearchParams(location.search), token = params.get('t');
+const params = new URLSearchParams(location.search), token = params.get('t'), stOn = params.get('st') === '1';
+if (token && stOn) { try { localStorage.setItem('barista-city-statsok', '1'); } catch (e) {} }
+const withSt = u => stOn ? u + (u.includes('?') ? '&' : '?') + 'st=1' : u;
 // a friend's challenge: show it, keep it for after the download, and pass it into the game
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function decodeChal(code) { try { const o = JSON.parse(decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/'))))); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
@@ -259,7 +261,7 @@ $('agree').onchange = () => { $('agreeBtn').disabled = !$('agree').checked; };
 $('news').onchange = () => { $('newsBox').hidden = !$('news').checked; };
 // Email already on file for this device (left here or in the game): don't ask again.
 const emailOnFile = (() => { try { const o = JSON.parse(localStorage.getItem('barista-city-email') || 'null'); return o && o.m ? o : null; } catch (e) { return null; } })();
-if (emailOnFile) { $('newsLbl').hidden = true; $('newsHave').hidden = false; $('newsHave').textContent = 'We already have your email (' + emailOnFile.m + '), so update emails go there.'; }
+if (emailOnFile) { $('newsLbl').hidden = true; $('statsNote').hidden = true; $('newsHave').hidden = false; $('newsHave').textContent = 'We already have your email (' + emailOnFile.m + '), so update emails go there.'; }
 const maskEmail = e => { const [u, d] = String(e || '').toLowerCase().split('@'); return u && d ? u[0] + '***@' + d : ''; };
 $('agreeBtn').onclick = async () => {
   const m = $('getMsg'); m.className = 'msg'; m.textContent = '';
@@ -268,11 +270,12 @@ $('agreeBtn').onclick = async () => {
   $('agreeBtn').disabled = true; m.textContent = 'Making your link…';
   try {
     const j = await call({ action: 'consent', agree: true }); bt('start');
-    if (wantNews && !emailOnFile) { try { const r = await call({ action: 'email', email: em, agree: true, token: j.token || undefined, source: 'download page', consent_text: 'Also email me when a new version is out.' }); localStorage.setItem('barista-city-email', JSON.stringify({ m: (r && r.masked) || maskEmail(em), early: false })); bt('email'); } catch (e) {} }
+    let statsOk = false;   // giving the email here also turns game stats on (the box says so); the game reads this flag or st=1 on its link
+    if (wantNews && !emailOnFile) { try { const r = await call({ action: 'email', email: em, agree: true, token: j.token || undefined, source: 'download page', consent_text: 'Email me when a new version is out, and share my game stats to help improve the game.' }); localStorage.setItem('barista-city-email', JSON.stringify({ m: (r && r.masked) || maskEmail(em), early: false })); localStorage.setItem('barista-city-statsok', '1'); statsOk = true; bt('email'); } catch (e) {} }
     if (j.status === 'already') { dlOk(); m.className = 'msg ok'; m.innerHTML = 'This device already downloaded Barista City. <a href="' + GAME + '">Open the game</a>.'; return; }
-    const link = location.origin + location.pathname + '?t=' + encodeURIComponent(j.token);
+    const link = location.origin + location.pathname + '?t=' + encodeURIComponent(j.token) + (statsOk ? '&st=1' : '');
     $('linkTxt').textContent = link; $('linkOpen').href = link; $('linkOut').hidden = false;
-    m.className = 'msg ok'; m.textContent = j.again ? 'Here is the link you got before on this device.' : wantNews ? "You're also on the update list." : '';
+    m.className = 'msg ok'; m.textContent = j.again ? 'Here is the link you got before on this device.' : statsOk ? "You're on the update list, and your game stats will help tune the game." : wantNews ? "You're also on the update list." : '';
     $('linkOut').scrollIntoView({ behavior: 'smooth', block: 'center' });
   } catch (e) { m.textContent = e.message; $('agreeBtn').disabled = false; }
 };
@@ -280,7 +283,7 @@ $('linkCopy').onclick = async () => { try { await navigator.clipboard.writeText(
 
 // ----- the one-time link -----
 function launcher(t) {
-  const url = withChal(GAME + '?k=' + encodeURIComponent(t));
+  const url = withChal(withSt(GAME + '?k=' + encodeURIComponent(t)));
   return '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Barista City</title><meta http-equiv="refresh" content="0;url=' + url + '"></head>' +
     '<body style="background:#1b100b;color:#fff6e6;font-family:sans-serif;text-align:center;padding:40px"><h1>Barista City</h1><p>Opening the game…</p><p><a style="color:#f2c28a" href="' + url + '">Tap here if it does not open</a></p></body></html>';
 }
@@ -292,7 +295,7 @@ async function redeem() {
     dlOk(token); bt('open');
     v.innerHTML = '<section><h2>Your Barista City is ready</h2><p>Tap <b>Download</b> to save it to this device, then open the game. This link works one time only.</p><button class="btn main wide" id="showDl">Download Barista City</button></section>';
     $('showDl').onclick = () => { $('modal').hidden = false; };
-    $('playBtn').href = withChal(GAME + '?k=' + encodeURIComponent(token));
+    $('playBtn').href = withChal(withSt(GAME + '?k=' + encodeURIComponent(token)));
     setTimeout(() => { $('modal').hidden = false; }, 400);
     $('dlBtn').onclick = async () => {
       const blob = new Blob([launcher(token)], { type: 'text/html' }), a = document.createElement('a');
