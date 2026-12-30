@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.9.2</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.10.0</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -142,11 +142,13 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
       <li>Tap <b>Add to Home screen</b>, then <b>Install</b>.</li>
       <li>Start <b>Barista City</b> from your home screen. It runs full screen and works offline.</li>
     </ol>
-    <p class="small">iPhone: open the game in Safari, tap Share, then Add to Home Screen.</p>
+    <p class="small">iPhone and iPad: open the game in Safari, tap Share, then Add to Home Screen, then Add. In Messenger, Facebook or Instagram, tap the ••• menu and choose Open in Safari first. Installed, it can send you update notifications (iOS 16.4 or later).</p>
   </section>
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.10.0 <span class="small">December 30, 2026</span></h3>
+    <ul><li>Install on iPhone and iPad: the game now shows iPhone and iPad players how to add it to the Home Screen from Safari, with no App Store. Find it in Settings and on the caf&eacute; home; it also offers once in a while when you aren&rsquo;t in a shift. Installed, it opens full screen, works offline and can send update notifications (iOS 16.4 or later).</li><li>In Messenger, Facebook or Instagram, the steps show you how to open the game in Safari first, and Copy the game link brings your caf&eacute; with it.</li><li>Copy my caf&eacute; carries your progress from Safari into the Home Screen app, which offers to bring it over the first time it opens.</li></ul>
     <h3>Beta 1.9.2 <span class="small">December 30, 2026</span></h3>
     <ul><li>Fixed: on the Your barista screen, Create my barista stayed dim and could not be tapped for some new players, mostly those who opened a friend&rsquo;s challenge link. It now works with or without a name, in every browser, including the Messenger and Facebook app browsers.</li></ul>
     <h3>Beta 1.9.1 <span class="small">December 30, 2026</span></h3>
@@ -229,7 +231,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
 <script src="../track.js?v=106" data-page="get"></script>
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.9.2';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.10.0';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
