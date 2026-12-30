@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.7.3</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.7.4</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -147,6 +147,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.7.4 <span class="small">December 30, 2026</span></h3>
+    <ul><li>Tap your level number at the top left to see your level card and stats, the same as on the Me page, as a pop-up over the screen you are on. Tap it again, the X or the dark area to close it. During a shift the clock waits while it is open.</li></ul>
     <h3>Beta 1.7.3 <span class="small">December 30, 2026</span></h3>
     <ul><li>Daily quests: every quest you are still working on has a small Play button that takes you straight to the café, or back to the bar during a shift.</li><li>On the Journey, the Open the café button on your stage page now glows and shines so it is easy to spot.</li></ul>
     <h3>Beta 1.7.2 <span class="small">December 30, 2026</span></h3>
@@ -209,7 +211,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </div></div>
 
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.7.3';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.7.4';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
