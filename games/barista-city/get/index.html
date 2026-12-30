@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.7.7</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.8.0</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -147,6 +147,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.8.0 <span class="small">December 30, 2026</span></h3>
+    <ul><li>Gameplay update: Your barista. Pick a female or male barista, give them a name or go by your level, and watch them appear with a glowing welcome. Your barista dresses up as you level up, from Trainee to Coffee legend, and shows on your level card, the Me page and your brag card. Change them any time in Me &gt; Your barista.</li></ul>
     <h3>Beta 1.7.7 <span class="small">December 30, 2026</span></h3>
     <ul><li>Small fix: rows of tabs now wrap onto a second line on a phone, so every tab stays on screen instead of running off the edge.</li></ul>
     <h3>Beta 1.7.6 <span class="small">December 30, 2026</span></h3>
@@ -219,7 +221,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
 <script src="../track.js?v=106" data-page="get"></script>
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.7.7';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.8.0';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
