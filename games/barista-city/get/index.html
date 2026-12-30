@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.9.0</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.9.1</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -147,6 +147,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.9.1 <span class="small">December 30, 2026</span></h3>
+    <ul><li>Settings, rebuilt: each section is its own card again (Sound, Gameplay, Notifications, Privacy, Your progress, Danger zone), with bigger switches and sliders, a Game sound switch, and Replay the tutorial and Latte art controls in one place. Fixed a layout bug that squeezed every Settings section into a single row.</li></ul>
     <h3>Beta 1.9.0 <span class="small">December 30, 2026</span></h3>
     <ul><li>Gameplay update: everything is now open to every player, no invite needed. Farm partners and bean calibration, the faster espresso machines, the six barista camps with 16 new latte arts, and the Golden Pitcher Cup are on for everyone.</li><li>New: star guests. Once your caf&eacute; is famous, star guests walk in with their own portrait, rate your caf&eacute;, sign your autograph book at 4 stars or more, and give you a signed cup after three 5-star visits.</li><li>The camps still open when you are ready for them: reach Barista or Pro, then either a two-group machine with 14 upgrades, or 300 perfect shots, 60 latte arts served and a 3,000-point shift.</li><li>Players who already had an invite keep all their progress.</li></ul>
     <h3>Beta 1.8.1 <span class="small">December 30, 2026</span></h3>
@@ -225,7 +227,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
 <script src="../track.js?v=106" data-page="get"></script>
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.9.0';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.9.1';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
