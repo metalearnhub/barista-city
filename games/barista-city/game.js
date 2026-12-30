@@ -4434,15 +4434,31 @@ function openQuests() {
     <div><b>${st.bestShift}</b><span>best shift points</span></div><div><b>${Math.round(st.bestArt * 100)}%</b><span>best latte art</span></div><div><b>${st.walkouts}</b><span>walkouts</span></div></div>
     ${fav ? `<p>Most made: <b>${DRINK[fav[0]].name}</b> (${fav[1]}).</p>` : ''}`, false);
 }
-let recTab = 'drinks';
+let recTab = 'drinks', recCat = 'all';
+// Drink groups in the recipe book. A drink can set cat itself; otherwise its recipe decides.
+const REC_CATS = [['all', 'All'], ['espresso', 'Espresso'], ['milk', 'Milk drinks'], ['sweet', 'Sweet'], ['cold', 'Iced & cold']];
+function drinkCat(d) {
+  if (d.cat) return d.cat;
+  if (d.cold || d.ice || d.iceCream) return 'cold';
+  if (d.pumps) return 'sweet';
+  if (d.milk) return 'milk';
+  return 'espresso';
+}
+function recCatRow() {
+  return `<div class="tabs recCats">${REC_CATS.map(([k, t]) => { const n = k === 'all' ? DRINKS.length : DRINKS.filter(d => drinkCat(d) === k).length;
+    return n ? `<button data-rc="${k}" class="${recCat === k ? 'on' : ''}">${t} <span class="n">${n}</span></button>` : ''; }).join('')}</div>`;
+}
 function openRecipes() {
-  const body = recTab === 'drinks' ? `<div class="list">${DRINKS.map(d => { const s = specFor(d, S.lvl, false), lock = d.lvl > S.lvl, steps = buildSteps(s);
+  if (!REC_CATS.some(([k]) => k === recCat)) recCat = 'all';
+  const shown = DRINKS.filter(d => recCat === 'all' || drinkCat(d) === recCat);
+  const body = recTab === 'drinks' ? `${recCatRow()}<div class="list">${shown.map(d => { const s = specFor(d, S.lvl, false), lock = d.lvl > S.lvl, steps = buildSteps(s);
       return `<div class="recipe" style="${lock ? 'opacity:.55' : ''}">${cupSVG(d.cup, idealDrink(s))}<div><b>${d.name}</b><p>${d.info}</p>
       <div class="spec">${steps.map((k, i) => `${i + 1}. ${STEP[k].name}: ${stepDetail({ spec: s, steps, drink: newDrink() }, k)}`).join('<br>')}</div>
       ${lock ? `<span class="pill">Unlocks at level ${d.lvl}</span>` : `<button class="chip" data-prac="${d.id}">Practice this drink</button>`}</div></div>`; }).join('')}</div>`
     : recTab === 'tech' ? technique() : gearGuide();
   openSheet(`<h2>Recipe book</h2><div class="tabs"><button data-rt="drinks" class="${recTab === 'drinks' ? 'on' : ''}">Drinks</button><button data-rt="tech" class="${recTab === 'tech' ? 'on' : ''}">Technique</button><button data-rt="gear" class="${recTab === 'gear' ? 'on' : ''}">Equipment</button></div>${body}`, false);
   document.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { recTab = b.dataset.rt; openRecipes(); });
+  document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { if (recCat !== b.dataset.rc) { recCat = b.dataset.rc; openRecipes(); } });
   document.querySelectorAll('[data-prac]').forEach(b => b.onclick = () => { if (G.running && !G.practice) { toast('Finish the shift first'); return; } startPractice(b.dataset.prac); });
 }
 function technique() {
@@ -4566,6 +4582,7 @@ requestAnimationFrame(frame);
 
 // Test hooks (used by automated checks)
 window.__bc = { tapAt, setDrawer: k => { drawer = k; liveScene(); }, get picked() { return picked; }, get S() { return S; }, G, W, evaluate, specFor, spawnGuest, startShift, startTutorial, startPractice, tick, addXp, nextHint, dropOn, tapIt, dropTargets, nearestTarget, keyPos, serveCup, planFor, endShift, openMachine, machineAct, doHint, milkSteps, milkHint };
+Object.assign(window.__bc, { drinkCat, openRecipes, REC_CATS });   // recipe book groups (sheets.js)
 
 // ---------------- Pause, and keep the shift when the app is closed ----------------
 const SHIFT_KEY = 'barista-city-shift-v1';
@@ -5221,7 +5238,7 @@ function artCalTilt(st) {
 Object.assign(window.__bc, { artDraw, artPaint, artLive, artPull, artPhase, artHold, openArt, openArtPractice, artStep: dt => artStep(dt), artFinish, artClose, artScore, artTemplate, artDemo, artIcon, artKnock, artSensor, openArtCalibration });
 Object.defineProperty(window.__bc, 'art', { get: () => art });
 // ---------------- About: public version, features, changelog, install, CSAT survey, update emails ----------------
-const BC_PUB_VER = 'Beta 1.8.0';   // the public (Beta) version name; bump when promoting
+const BC_PUB_VER = 'Beta 1.8.1';   // the public (Beta) version name; bump when promoting
 const BC_VERSION = (window.BC_ENV === 'dev') ? 'Dev build' : BC_PUB_VER;
 const BC_VER_FULL = () => BC_VERSION + (typeof BC_BUILD !== 'undefined' && BC_BUILD ? ' · build ' + BC_BUILD : '');
 const BC_API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc';
@@ -5239,6 +5256,7 @@ const BC_FEATURES = [
   ['Works offline as an app', 'Install it once and play without internet.'],
 ];
 const BC_CHANGES = [
+  ['Beta 1.8.1', 'December 30, 2026', ['Recipe book tabs: the drinks are now grouped into Espresso, Milk drinks, Sweet and Iced & cold, with an All tab, so you can find a drink fast. The book remembers the tab you were on.']],
   ['Beta 1.8.0', 'December 30, 2026', ['Gameplay update: Your barista. Pick a female or male barista, give them a name or go by your level, and watch them appear with a glowing welcome. Your barista dresses up as you level up, from Trainee to Coffee legend, and shows on your level card, the Me page and your brag card. Change them any time in Me > Your barista.']],
   ['Beta 1.7.7', 'December 30, 2026', ['Small fix: rows of tabs now wrap onto a second line on a phone, so every tab stays on screen instead of running off the edge.']],
   ['Beta 1.7.6', 'December 30, 2026', ['Achievements in Brag & challenge: a new Achievements tab where every win is its own picture to save or share. Latte art, perfect espresso shots, silky milk and taste each have Bronze, Silver and Gold cards with your best pours, your own gear and what a guest said about your coffee. Farm partner cards show for players with the farm partners early access. Achievements you have not earned yet show how to get them.']],
