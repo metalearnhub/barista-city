@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.7.4</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.7.5</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -147,6 +147,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.7.5 <span class="small">December 30, 2026</span></h3>
+    <ul><li>Privacy: visits to the game and this page are now counted anonymously, with a random visitor ID kept in your browser and where the visit came from, so we can see which posts bring players. No IP address or email. Browsers that ask sites not to track are never counted.</li></ul>
     <h3>Beta 1.7.4 <span class="small">December 30, 2026</span></h3>
     <ul><li>Tap your level number at the top left to see your level card and stats, the same as on the Me page, as a pop-up over the screen you are on. Tap it again, the X or the dark area to close it. During a shift the clock waits while it is open.</li></ul>
     <h3>Beta 1.7.3 <span class="small">December 30, 2026</span></h3>
@@ -191,9 +193,10 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
     <p><b>Early access invites, only if you ask for them or accept one:</b> if you leave your email in Settings &gt; Early access, we keep it to send you invites to try new features first. When you accept an invite, we keep the invite's email, a random id for that device, the device type and the time, so the new feature turns on for that device. Ask us to remove them any time at hello@dijaedadula.com.</p>
     <p><b>Reminders, only if you turn them on:</b> if you allow reminders in the game, we keep your browser's push address, your time zone, a random player id, when you last played and a short note on your next mission or reward, so we can send you one reminder after a day away, between 9 AM and 8 PM your time. Turning reminders off in Settings deletes this.</p>
     <p><b>Update notes and messages:</b> the game checks for update notes and messages from the developer. If your device already has a random player id (from stats, reminders, early access or your email), that id is sent so messages meant for you can show, and we note when you read them.</p>
+    <p><b>Visit counts, anonymous:</b> when you open this page, the game or the Apps hub, we count the visit: a random visitor ID kept in your browser, the page, the step you reached (got a link, opened the game, gave an email, played a shift), where the visit came from (the link's tags or the site that sent you), device type (phone, tablet or computer) and system, language, and the country guessed from your time zone. No IP address, no email and no cookies are used for this, and it is not tied to your email. If your browser asks sites not to track (Do Not Track or Global Privacy Control), nothing is counted. These records are deleted after 12 months.</p>
     <p><b>Why:</b> research and development of Barista City: to fit it to the devices, languages and barista styles people really use, to keep each download link to one device, and to plan future features.</p>
     <p><b>Who sees it:</b> only the developer. It's stored in a private database (Supabase), and city and country are looked up from your IP address with ipwho.is. Nothing is sold or used for ads.</p>
-    <p><b>How long:</b> download records are deleted after 12 months. Update emails stay until you ask us to stop.</p>
+    <p><b>How long:</b> download records and visit counts are deleted after 12 months. Update emails stay until you ask us to stop.</p>
     <p><b>Your choice:</b> to see, fix or delete what we have about you, or to stop the emails, write to <a href="mailto:hello@dijaedadula.com">hello@dijaedadula.com</a>. The game itself keeps your progress only on your device.</p>
   </section>
 
@@ -210,8 +213,9 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
   <div class="row"><a class="btn ghost" id="playBtn" href="../">Open Barista City</a></div>
 </div></div>
 
+<script src="../track.js?v=106" data-page="get"></script>
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.7.4';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.7.5';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
@@ -224,6 +228,7 @@ const params = new URLSearchParams(location.search), token = params.get('t');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function decodeChal(code) { try { const o = JSON.parse(decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/'))))); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
 let chal = params.get('c'); if (chal && decodeChal(chal)) { try { localStorage.setItem('bc-challenge', chal); } catch (e) {} } else { try { chal = localStorage.getItem('bc-challenge'); } catch (e) { chal = null; } }
+const bt = ev => { try { if (window.bcTrack) window.bcTrack(ev); } catch (e) {} };
 const dlOk = t => { try { localStorage.setItem('barista-city-dlok', '1'); if (t) localStorage.setItem('barista-city-dltoken', t); } catch (e) {} };
 const withChal = u => chal ? u + (u.includes('?') ? '&' : '?') + 'c=' + encodeURIComponent(chal) : u;
 if (params.get('c') && decodeChal(chal)) {
@@ -246,8 +251,8 @@ $('agreeBtn').onclick = async () => {
   if (wantNews && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)) { m.textContent = 'Please check your email address, or untick the update emails.'; return; }
   $('agreeBtn').disabled = true; m.textContent = 'Making your link…';
   try {
-    const j = await call({ action: 'consent', agree: true });
-    if (wantNews && !emailOnFile) { try { const r = await call({ action: 'email', email: em, agree: true, token: j.token || undefined, source: 'download page', consent_text: 'Also email me when a new version is out.' }); localStorage.setItem('barista-city-email', JSON.stringify({ m: (r && r.masked) || maskEmail(em), early: false })); } catch (e) {} }
+    const j = await call({ action: 'consent', agree: true }); bt('start');
+    if (wantNews && !emailOnFile) { try { const r = await call({ action: 'email', email: em, agree: true, token: j.token || undefined, source: 'download page', consent_text: 'Also email me when a new version is out.' }); localStorage.setItem('barista-city-email', JSON.stringify({ m: (r && r.masked) || maskEmail(em), early: false })); bt('email'); } catch (e) {} }
     if (j.status === 'already') { dlOk(); m.className = 'msg ok'; m.innerHTML = 'This device already downloaded Barista City. <a href="' + GAME + '">Open the game</a>.'; return; }
     const link = location.origin + location.pathname + '?t=' + encodeURIComponent(j.token);
     $('linkTxt').textContent = link; $('linkOpen').href = link; $('linkOut').hidden = false;
@@ -268,7 +273,7 @@ async function redeem() {
   v.innerHTML = '<section><h2>Checking your link…</h2></section>';
   let j; try { j = await call({ action: 'open', token }); } catch (e) { v.innerHTML = '<section><h2>We could not check your link</h2><p>' + e.message + '</p><button class="btn main" onclick="location.reload()">Try again</button></section>'; return; }
   if (j.status === 'ok') {
-    dlOk(token);
+    dlOk(token); bt('open');
     v.innerHTML = '<section><h2>Your Barista City is ready</h2><p>Tap <b>Download</b> to save it to this device, then open the game. This link works one time only.</p><button class="btn main wide" id="showDl">Download Barista City</button></section>';
     $('showDl').onclick = () => { $('modal').hidden = false; };
     $('playBtn').href = withChal(GAME + '?k=' + encodeURIComponent(token));
@@ -276,7 +281,7 @@ async function redeem() {
     $('dlBtn').onclick = async () => {
       const blob = new Blob([launcher(token)], { type: 'text/html' }), a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'Barista-City.html'; document.body.appendChild(a); a.click(); a.remove();
-      $('dlBtn').disabled = true; $('dlMsg').className = 'msg ok'; $('dlMsg').textContent = 'Saved. Find Barista-City in your Downloads, or open the game now and add it to your home screen.';
+      bt('download'); $('dlBtn').disabled = true; $('dlMsg').className = 'msg ok'; $('dlMsg').textContent = 'Saved. Find Barista-City in your Downloads, or open the game now and add it to your home screen.';
       try { await call({ action: 'downloaded', token }); } catch (e) {}
     };
     return;
