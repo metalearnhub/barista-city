@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.7.1</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.7.2</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -147,6 +147,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.7.2 <span class="small">December 30, 2026</span></h3>
+    <ul><li>Update notes: Me &gt; Messages now shows what is new, what got better and what was fixed in each update, and a new note pops up once between shifts. Big changes to how the game plays are marked Gameplay update.</li><li>Show me: tap it on a new feature and the game takes you there and points at the real buttons, step by step, with Back, Next and Close.</li><li>Messages from Dijae now arrive in the game, with an unread number on the Me tab.</li></ul>
     <h3>Beta 1.7.1 <span class="small">December 30, 2026</span></h3>
     <ul><li>Tapping your coins, café rating or fame now opens its guide as a pop-up over the screen you are on, even in the middle of a shift. Tap the same number again, the X or the dark area to close it. The page under it stays as it was, and the shift clock waits while the guide is open.</li></ul>
     <h3>Beta 1.7 <span class="small">December 29, 2026</span></h3>
@@ -184,6 +186,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
     <p><b>Gameplay stats, only if you turn them on:</b> inside the game you can choose to share your play stats (level, coins, drinks, scores, latte art, shift results, game settings, your Brag card name, device type, language and approximate city and country). They are tied to a random player id, not your email. Turning the switch off in Settings deletes them.</p>
     <p><b>Early access invites, only if you ask for them or accept one:</b> if you leave your email in Settings &gt; Early access, we keep it to send you invites to try new features first. When you accept an invite, we keep the invite's email, a random id for that device, the device type and the time, so the new feature turns on for that device. Ask us to remove them any time at hello@dijaedadula.com.</p>
     <p><b>Reminders, only if you turn them on:</b> if you allow reminders in the game, we keep your browser's push address, your time zone, a random player id, when you last played and a short note on your next mission or reward, so we can send you one reminder after a day away, between 9 AM and 8 PM your time. Turning reminders off in Settings deletes this.</p>
+    <p><b>Update notes and messages:</b> the game checks for update notes and messages from the developer. If your device already has a random player id (from stats, reminders, early access or your email), that id is sent so messages meant for you can show, and we note when you read them.</p>
     <p><b>Why:</b> research and development of Barista City: to fit it to the devices, languages and barista styles people really use, to keep each download link to one device, and to plan future features.</p>
     <p><b>Who sees it:</b> only the developer. It's stored in a private database (Supabase), and city and country are looked up from your IP address with ipwho.is. Nothing is sold or used for ads.</p>
     <p><b>How long:</b> download records are deleted after 12 months. Update emails stay until you ask us to stop.</p>
@@ -204,7 +207,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </div></div>
 
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.7.1';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.7.2';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
