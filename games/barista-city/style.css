@@ -729,6 +729,16 @@ body.hubOn #top button.stat::after{content:'';width:0;height:0;border-left:4px s
 .mdOpt b{font:800 16px/1 var(--display)}.mdOpt small{font-size:12px;font-weight:700;color:var(--muted)}
 .mdOpt.on{background:rgba(42,163,146,.2);border-color:var(--teal);box-shadow:0 3px 0 #1d7a6d}.mdOpt.on svg{stroke:#7fe3d3}
 .mdTxt{font-size:14px;color:var(--cream2);margin:10px 2px 0!important;line-height:1.4}
+/* Star guests (stars.js) */
+.stBook{display:flex;flex-direction:column;gap:10px}
+.stCard{display:flex;gap:12px;align-items:flex-start;background:linear-gradient(160deg,rgba(255,255,255,.08),rgba(255,255,255,.02));border:1.5px solid var(--sc);border-radius:16px;padding:10px}
+.stCard img{width:84px;height:84px;border-radius:14px;object-fit:cover;object-position:50% 20%;flex:none;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.stCard.stLock img{filter:grayscale(1) brightness(.6)}.stCardT{display:flex;flex-direction:column;gap:2px;min-width:0}.stCardT small{opacity:.85;font-size:13px}.stCardT .k{font-size:11px;font-weight:800;letter-spacing:.5px;opacity:.8}
+.stSign{font-family:'Brush Script MT','Segoe Script','Lucida Handwriting',cursive;font-size:26px;color:#ffd76a;transform:rotate(-4deg);margin:2px 0 0;line-height:1.1}
+.stFeed{display:flex;flex-direction:column;gap:8px}.stPost{display:flex;gap:10px;background:rgba(255,255,255,.06);border-radius:14px;padding:8px 10px}
+.stPost img,.stSum img{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:50% 20%;flex:none}.stPost p{margin:4px 0;font-style:italic}.stPost small{opacity:.75;font-size:12px}
+.stSt{color:#ffd76a;letter-spacing:1px}
+.stSum{display:flex;gap:10px;align-items:center;background:rgba(255,215,106,.12);border:1.5px solid rgba(255,215,106,.45);border-radius:14px;padding:8px 10px;margin:8px 0;text-align:left}.stSum>div{display:flex;flex-direction:column;gap:2px}.stSum small{opacity:.85}
 /* inbox: pop-up note and messages from the developer's CRM */
 .inPop{position:fixed;inset:0;z-index:9000;background:rgba(10,6,4,.62);display:flex;align-items:center;justify-content:center;padding:20px;animation:inFade .2s ease-out}
 .inCard{background:#2a1a10;color:#f4ead8;border:2px solid #f2b632;border-radius:22px;padding:22px 20px 18px;max-width:360px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:8px;animation:inUp .25s ease-out}
@@ -766,6 +776,7 @@ body.hubOn #top button.stat::after{content:'';width:0;height:0;border-left:4px s
 .tourBtns{display:flex;gap:10px;margin-top:8px}
 .tourBtns button{flex:1;min-height:52px;border:0;border-radius:14px;font:800 17px var(--display,system-ui);cursor:pointer}
 .tourBack{background:rgba(255,255,255,.1);color:#fff}.tourNext{background:#2aa392;color:#fff;box-shadow:0 4px 0 #1d7a6d}
+
 /* top-bar guides: a pop-up under the header over any screen; the page underneath stays as it is */
 #gdPop{position:fixed;left:0;right:0;bottom:0;top:calc(56px + env(safe-area-inset-top,0px));z-index:57;background:rgba(10,5,3,.62);display:flex;align-items:flex-start;justify-content:center;padding:8px 10px 0;box-sizing:border-box;animation:gdFade .15s}
 #gdPop[hidden]{display:none}
@@ -779,6 +790,7 @@ body.gdOn #top{position:relative;z-index:58}
 @keyframes gdDrop{from{transform:translateY(-12px);opacity:0}to{transform:none;opacity:1}}
 @keyframes gdFade{from{opacity:0}}
 .upGp .inK,.upGp .upRk{color:#c9a4ff}.inCard.upGp{border-color:#b98cff;box-shadow:0 18px 50px rgba(0,0,0,.45),0 0 0 4px rgba(185,140,255,.18)}
+
 /* Daily quests: small Play button on each open quest */
 .card.qCard .sub{grid-column:1}
 .qPlay{grid-column:2;align-self:end;display:inline-flex;align-items:center;gap:5px;background:var(--teal);color:#fff;font:800 15px/1 var(--display);border-radius:12px;min-height:44px;min-width:76px;padding:8px 14px 7px 10px;box-shadow:0 3px 0 var(--teal2);white-space:nowrap;touch-action:manipulation}
@@ -800,6 +812,8 @@ body.gdOn #top{position:relative;z-index:58}
 #lvlBadge:active #lvlNum{transform:scale(.94)}
 #gdBox.gdLv{padding-top:52px}
 #gdBox.gdLv .meCard{margin-top:0}
+
+.stOpen{align-self:flex-start;margin-top:4px;padding:6px 12px;min-height:34px;border-radius:16px;background:var(--cream);color:var(--espresso);font-weight:800;font-size:13px}
 /* achievements (Brag & challenge > Achievements) */
 .bragTop{margin-top:2px}.bragTop .tab{flex:1;min-height:46px;font-size:15px}
 .achCnt{display:inline-block;min-width:22px;padding:1px 7px;margin-left:4px;border-radius:999px;background:rgba(0,0,0,.25);font-size:12px}.achCnt.new{background:#e2483d;color:#fff}
@@ -872,3 +886,7 @@ body.chOn{overflow:hidden}
 #gdBox.gdLv .meAv.chAv{width:132px;height:132px}
 #gdBox.gdLv .meCard.hasCh .meTx{width:100%}
 .chMeet{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin-top:12px;border-radius:14px;border:2px dashed rgba(242,182,50,.6);background:rgba(242,182,50,.1);color:var(--cream);font:800 15px var(--font)}
+/* Dev closes: move to Beta (move.js) */
+.mvDev{position:fixed;inset:0;z-index:99999;background:rgba(14,8,5,.94);display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+.mvCard{background:#2a1a10;color:#f4ead8;border:2px solid #f2b632;border-radius:22px;padding:22px 20px 18px;max-width:380px;width:100%;box-shadow:0 18px 50px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:8px}
+.mvCard h2{margin:0;font:800 24px/1.15 var(--display)}.mvK{font-size:12px;font-weight:800;letter-spacing:1px;color:#f2b632}.mvCard .big{width:100%}.mvCard a{color:#7fe3d3}
