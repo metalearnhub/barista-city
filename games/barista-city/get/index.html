@@ -74,7 +74,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 </head>
 <body>
 <div class="wrap">
-  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.10.2</span><span class="free">Free</span></header>
+  <header><img src="../icons/icon-192.png" alt=""><b>Barista City</b><span class="badge">Beta 1.11.0</span><span class="free">Free</span></header>
 
   <div id="tokenView" hidden></div>
 
@@ -147,6 +147,8 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
   <section>
     <h2>Changelog</h2>
+    <h3>Beta 1.11.0 <span class="small">December 31, 2026</span></h3>
+    <ul><li>Gameplay update: practice replays. Replay any Journey stage you have cleared, with its drinks and guests, for points and up to 3 practice stars. Replays never change your level, rating, missions or quests.</li><li>Hidden gems: every Journey stage hides one gem to find in its replay. See them in the Gem case on the map.</li><li>Prep tools: a new Prep tab in Upgrades with a bean spray, WDT tool, distributor and puck screen, in basic, advanced and premium versions.</li><li>The top bar now fits small phones.</li></ul>
     <h3>Beta 1.10.2 <span class="small">December 30, 2026</span></h3>
     <ul><li>Fixed: an email left on this page now stays tied to your game on this phone, so update emails and in-game messages reach the right player. Game stats stay exactly as you set them.</li></ul>
     <h3>Beta 1.10.1 <span class="small">December 30, 2026</span></h3>
@@ -235,7 +237,7 @@ footer{padding:26px 0 40px;color:var(--muted);font-size:14px;border-top:1px soli
 
 <script src="../track.js?v=106" data-page="get"></script>
 <script>
-const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.10.2';
+const API = 'https://qbubwemdvwflxvxwesrl.supabase.co/functions/v1/bc', GAME = new URL('../', location.href.split('#')[0].split('?')[0]).href, VERSION = 'Beta 1.11.0';
 const $ = id => document.getElementById(id);
 const device = () => ({ ua: navigator.userAgent, platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '', screen: screen.width + 'x' + screen.height, dpr: window.devicePixelRatio || 1, mem: navigator.deviceMemory || null, touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0, standalone: !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches) });
 async function call(body) {
